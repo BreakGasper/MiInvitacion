@@ -600,16 +600,16 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
 .cu-ef-nuevo select, .cu-ef-gasto select { font-size: 16px; padding: 11px 12px; border: 1px solid var(--linea); border-radius: 10px; font-family: inherit; color: var(--texto); min-width: 0; width: 100%; box-sizing: border-box; background: #fff; }
 #dlg-cu-ef select { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 10px; border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
 @media (max-width: 560px) {
-  .cu-ef-gasto { grid-template-columns: 1fr 1fr; grid-template-areas: 'concepto concepto' 'monto bolsa' 'boton boton'; }
-  .cu-ef-gasto input[name="concepto"] { grid-area: concepto; }
-  .cu-ef-gasto input[name="monto"] { grid-area: monto; }
-  .cu-ef-gasto select { grid-area: bolsa; }
-  .cu-ef-gasto .b { grid-area: boton; }
-  .cu-ef-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'monto persona' 'nota nota' 'boton boton'; }
-  .cu-ef-nuevo input[name="monto"] { grid-area: monto; }
-  .cu-ef-nuevo select { grid-area: persona; }
-  .cu-ef-nuevo input[name="nota"] { grid-area: nota; }
-  .cu-ef-nuevo .b { grid-area: boton; }
+  #cu-ef-gasto { grid-template-columns: 1fr 1fr; grid-template-areas: 'concepto concepto' 'monto bolsa' 'boton boton'; }
+  #cu-ef-gasto input[name="concepto"] { grid-area: concepto; }
+  #cu-ef-gasto input[name="monto"] { grid-area: monto; }
+  #cu-ef-gasto select { grid-area: bolsa; }
+  #cu-ef-gasto .b { grid-area: boton; }
+  #cu-ef-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'monto persona' 'nota nota' 'boton boton'; }
+  #cu-ef-nuevo input[name="monto"] { grid-area: monto; }
+  #cu-ef-nuevo select { grid-area: persona; }
+  #cu-ef-nuevo input[name="nota"] { grid-area: nota; }
+  #cu-ef-nuevo .b { grid-area: boton; }
 }
 .cu-tot { margin: 4px 0 0; }
 .cu-tabla tfoot td { border-top: 2px solid var(--linea); }
@@ -619,3 +619,23 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
 .cu-res-t { display: grid; min-width: 0; }
 .cu-res-t small, .cu-res .cu-monto small { color: var(--suave); font-weight: 400; font-size: 12px; }
 .cu-res .barra-prog { grid-column: 1 / -1; margin-top: 2px; height: 5px; }
+#dlg-cu-fuente { max-height: 90vh; overflow-y: auto; }
+#dlg-cu-fuente h2 { overflow-wrap: anywhere; }
+.cu-f-res { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin: 4px 0 8px; }
+.cu-f-res div { display: grid; padding: 8px 10px; border: 1px solid var(--linea); border-radius: 10px; }
+.cu-f-res b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.cu-f-res small { color: var(--suave); font-size: 12px; }
+.cu-f-res .mas b { color: var(--si); } .cu-f-res .menos b { color: var(--no); }
+#dlg-cu-fuente .barra-prog.rojo span { background: var(--no); }
+.cu-f-nuevo { display: grid; grid-template-columns: 1fr 110px auto; gap: 8px; margin: 12px 0 6px; }
+.cu-f-nuevo input { font-size: 16px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 10px; font-family: inherit; min-width: 0; width: 100%; box-sizing: border-box; }
+.cu-f-nuevo .b { justify-content: center; }
+.cu-fuente { cursor: pointer; }
+.cu-fuente:hover { background: rgba(0, 0, 0, .03); }
+.cu-ver { color: var(--suave); font-size: 11px; margin-left: 4px; }
+@media (max-width: 560px) {
+  .cu-f-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'c c' 'm b'; }
+  .cu-f-nuevo input[name="concepto"] { grid-area: c; }
+  .cu-f-nuevo input[name="monto"] { grid-area: m; }
+  .cu-f-nuevo .b { grid-area: b; }
+}
