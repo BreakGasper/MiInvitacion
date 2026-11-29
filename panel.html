@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=32">
+  <link rel="stylesheet" href="css/panel.css?v=33">
 </head>
 <body>
   <header class="barra">
@@ -55,6 +55,7 @@
       <button type="button" class="pestana" data-modo="fotos"><i class="fa-solid fa-camera"></i> Fotos</button>
       <button type="button" class="pestana" data-modo="pend"><i class="fa-solid fa-list-check"></i> Pendientes</button>
       <button type="button" class="pestana" data-modo="itin"><i class="fa-solid fa-clock"></i> Itinerario</button>
+      <button type="button" class="pestana" data-modo="cuentas"><i class="fa-solid fa-scale-balanced"></i> Cuentas</button>
     </nav>
 
     <!-- ============ PENDIENTES: listas de cosas por hacer ============ -->
@@ -126,6 +127,62 @@
           </form>
         </section>
         <div id="ca-lista"></div>
+      </div>
+    </div>
+
+    <!-- ============ CUENTAS: gastos entre varias personas, quién paga a quién y efectivo que se va sacando ============ -->
+    <div data-solo="cuentas" hidden>
+      <section class="resumen" id="cu-resumen"></section>
+      <div class="it-sub cu-sub" id="cu-sub">
+        <button type="button" class="chip activo" data-csub="gastos"><i class="fa-solid fa-receipt"></i> Gastos</button>
+        <button type="button" class="chip" data-csub="efectivo"><i class="fa-solid fa-money-bill-wave"></i> Efectivo</button>
+        <button type="button" class="chip" data-csub="cuentas"><i class="fa-solid fa-scale-balanced"></i> Cuentas</button>
+      </div>
+
+      <div id="cu-sub-gastos">
+        <section class="caja">
+          <h2 class="caja-t">¿Quiénes son?</h2>
+          <div class="cu-personas" id="cu-personas"></div>
+          <form class="cu-persona-nueva" id="cu-nueva-persona">
+            <input name="nombre" maxlength="30" placeholder="Agregar persona (ej. Carlos)" aria-label="Nombre de la persona" autocomplete="off" enterkeyhint="done">
+            <button type="submit" class="b b-sec"><i class="fa-solid fa-user-plus"></i> Agregar</button>
+          </form>
+        </section>
+        <section class="caja">
+          <div class="mesas-barra">
+            <h2 class="caja-t">Agregar gasto</h2>
+            <div class="acciones">
+              <button type="button" class="b b-sec" id="cu-pegar"><i class="fa-solid fa-paste"></i> Pegar lista</button>
+              <button type="button" class="b b-sec" id="cu-compartir"><i class="fa-brands fa-whatsapp"></i> Compartir</button>
+            </div>
+          </div>
+          <form class="cu-nuevo" id="cu-nuevo">
+            <input name="concepto" maxlength="80" placeholder="¿En qué se gastó?" aria-label="Concepto" autocomplete="off" enterkeyhint="next">
+            <input name="monto" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off" enterkeyhint="done">
+            <select name="pago" aria-label="Quién pagó"></select>
+            <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Agregar</button>
+          </form>
+          <p class="ayuda">Escribe el concepto y el monto, y toca Agregar. Se queda quien pagó para que metas varios seguidos. Toca un gasto para editarlo o dividirlo solo entre algunos.</p>
+        </section>
+        <section class="caja"><div id="cu-lista"></div></section>
+      </div>
+
+      <div id="cu-sub-efectivo" hidden>
+        <section class="resumen" id="cu-ef-resumen"></section>
+        <section class="caja">
+          <h2 class="caja-t">Efectivo que vamos sacando</h2>
+          <p class="ayuda">Anota cada vez que saques efectivo. Los gastos que pagues con “💵 Efectivo” se restan solos.</p>
+          <form class="cu-ef-nuevo" id="cu-ef-nuevo">
+            <input name="monto" inputmode="decimal" placeholder="Monto sacado" aria-label="Monto sacado" autocomplete="off" required>
+            <input name="nota" maxlength="80" placeholder="Nota (opcional)" aria-label="Nota" autocomplete="off">
+            <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Agregar</button>
+          </form>
+        </section>
+        <section class="caja"><div id="cu-ef-lista"></div></section>
+      </div>
+
+      <div id="cu-sub-cuentas" hidden>
+        <section class="caja"><h2 class="caja-t">Cuentas claras</h2><div id="cu-cuentas"></div></section>
       </div>
     </div>
 
@@ -513,6 +570,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=13"></script>
-  <script type="module" src="js/panel.js?v=32"></script>
+  <script type="module" src="js/panel.js?v=33"></script>
 </body>
 </html>

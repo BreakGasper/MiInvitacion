@@ -533,3 +533,51 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
   input, select, textarea { font-size: 16px !important; }
   body { overflow-x: hidden; }
 }
+
+/* ============ CUENTAS ============ */
+.cu-sub { grid-template-columns: repeat(3, 1fr); }
+.cu-personas { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.cu-chip { display: inline-flex; align-items: center; border: 1px solid var(--linea); border-radius: 999px; background: #fff; overflow: hidden; }
+.cu-nom { border: 0; background: none; padding: 8px 6px 8px 14px; font: inherit; font-weight: 600; color: var(--texto); }
+.cu-x { border: 0; background: none; padding: 8px 12px 8px 6px; color: var(--suave); }
+.cu-persona-nueva, .cu-nuevo, .cu-ef-nuevo { display: grid; gap: 8px; margin-top: 10px; }
+.cu-persona-nueva { grid-template-columns: 1fr auto; }
+.cu-nuevo { grid-template-columns: 2fr 1fr 1.3fr auto; }
+.cu-ef-nuevo { grid-template-columns: 1fr 1.5fr auto; }
+.cu-persona-nueva input, .cu-nuevo input, .cu-nuevo select, .cu-ef-nuevo input { font-size: 16px; padding: 11px 12px; border: 1px solid var(--linea); border-radius: 10px; font-family: inherit; color: var(--texto); min-width: 0; width: 100%; box-sizing: border-box; background: #fff; }
+.cu-nuevo .b, .cu-ef-nuevo .b, .cu-persona-nueva .b { justify-content: center; }
+.cu-items { list-style: none; margin: 0; padding: 0; }
+.cu-item { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--linea); }
+.cu-item:last-child { border-bottom: 0; }
+.cu-fila { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; border: 0; background: none; padding: 10px 0; font: inherit; color: var(--texto); cursor: pointer; }
+.cu-concepto { font-weight: 600; overflow-wrap: anywhere; }
+.cu-quien { font-size: 13px; color: var(--suave); }
+.cu-quien.ef { color: var(--oro); }
+.cu-monto { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.cu-monto.mas, td.mas { color: var(--si); }
+.cu-monto.menos, td.menos { color: var(--no); }
+.cu-tabla .der, .cu-tabla th.der { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cu-sub-t { margin: 16px 0 6px; font-size: 15px; }
+.cu-pagos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cu-pagos li { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--linea); border-radius: 10px; background: #fff; flex-wrap: wrap; }
+.cu-pagos .cu-monto { margin-left: auto; }
+.cu-entre { border: 1px solid var(--linea); border-radius: 10px; margin: 0 0 10px; padding: 6px 10px; }
+.cu-entre legend { font-size: 13px; color: var(--suave); padding: 0 4px; }
+.cu-ck { display: flex !important; align-items: center; gap: 8px; margin: 4px 0 !important; font-size: 15px !important; color: var(--texto) !important; }
+.cu-ck input { width: 20px; height: 20px; accent-color: var(--si); }
+#dlg-cuenta textarea, #dlg-cu-lista textarea, #dlg-cuenta select, #dlg-cu-lista select { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 10px; border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
+.dato.no .dato-n { color: var(--no); }
+@media (max-width: 560px) {
+  .cu-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'concepto concepto' 'monto pago' 'boton boton'; }
+  .cu-nuevo input[name="concepto"] { grid-area: concepto; }
+  .cu-nuevo input[name="monto"] { grid-area: monto; }
+  .cu-nuevo select { grid-area: pago; }
+  .cu-nuevo .b { grid-area: boton; }
+  .cu-ef-nuevo { grid-template-columns: 1fr 1fr; }
+  .cu-ef-nuevo input[name="nota"] { grid-column: 1 / -1; }
+  .cu-ef-nuevo .b { grid-column: 1 / -1; }
+  .cu-sub .chip { padding: 9px 4px; font-size: 13px; }
+  #dlg-cuenta .dlg-botones, #dlg-cu-ef .dlg-botones { display: grid; grid-template-columns: 1fr 1fr; }
+  #dlg-cuenta .dlg-botones .b, #dlg-cu-ef .dlg-botones .b { justify-content: center; }
+  #dlg-cuenta .dlg-botones [data-d="quitar"], #dlg-cu-ef .dlg-botones [data-d="quitar"] { grid-column: 1 / -1; }
+}
