@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=33">
+  <link rel="stylesheet" href="css/panel.css?v=34">
 </head>
 <body>
   <header class="barra">
@@ -170,15 +170,28 @@
       <div id="cu-sub-efectivo" hidden>
         <section class="resumen" id="cu-ef-resumen"></section>
         <section class="caja">
+          <div class="barra-prog cu-barra"><span id="cu-ef-barra"></span></div>
+          <p class="ayuda" id="cu-ef-barra-t"></p>
+        </section>
+        <section class="caja">
+          <h2 class="caja-t">Gasté en efectivo</h2>
+          <p class="ayuda">Cada gasto que anotes aquí se rebaja solo del efectivo y también cuenta en el total de gastos.</p>
+          <form class="cu-ef-nuevo cu-ef-gasto" id="cu-ef-gasto">
+            <input name="concepto" maxlength="80" placeholder="¿En qué se gastó?" aria-label="Concepto" autocomplete="off" enterkeyhint="next">
+            <input name="monto" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off" enterkeyhint="done">
+            <button type="submit" class="b b-pri"><i class="fa-solid fa-minus"></i> Rebajar</button>
+          </form>
+        </section>
+        <section class="caja">
           <h2 class="caja-t">Efectivo que vamos sacando</h2>
-          <p class="ayuda">Anota cada vez que saques efectivo. Los gastos que pagues con “💵 Efectivo” se restan solos.</p>
+          <p class="ayuda">Anota cada vez que saques efectivo; se suma al disponible.</p>
           <form class="cu-ef-nuevo" id="cu-ef-nuevo">
             <input name="monto" inputmode="decimal" placeholder="Monto sacado" aria-label="Monto sacado" autocomplete="off" required>
             <input name="nota" maxlength="80" placeholder="Nota (opcional)" aria-label="Nota" autocomplete="off">
             <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Agregar</button>
           </form>
         </section>
-        <section class="caja"><div id="cu-ef-lista"></div></section>
+        <section class="caja"><h2 class="caja-t">Movimientos</h2><div id="cu-ef-lista"></div></section>
       </div>
 
       <div id="cu-sub-cuentas" hidden>
@@ -570,6 +583,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=13"></script>
-  <script type="module" src="js/panel.js?v=33"></script>
+  <script type="module" src="js/panel.js?v=34"></script>
 </body>
 </html>

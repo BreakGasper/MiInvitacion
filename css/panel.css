@@ -581,3 +581,10 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
   #dlg-cuenta .dlg-botones .b, #dlg-cu-ef .dlg-botones .b { justify-content: center; }
   #dlg-cuenta .dlg-botones [data-d="quitar"], #dlg-cu-ef .dlg-botones [data-d="quitar"] { grid-column: 1 / -1; }
 }
+.cu-barra { height: 12px; margin: 4px 0 8px; }
+.cu-barra.rojo span { background: var(--no); }
+.cu-ef-gasto { grid-template-columns: 2fr 1fr auto; }
+@media (max-width: 560px) {
+  .cu-ef-gasto { grid-template-columns: 1fr 1fr; }
+  .cu-ef-gasto input, .cu-ef-gasto .b { grid-column: 1 / -1; }
+}
