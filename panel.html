@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=34">
+  <link rel="stylesheet" href="css/panel.css?v=35">
 </head>
 <body>
   <header class="barra">
@@ -159,10 +159,10 @@
           <form class="cu-nuevo" id="cu-nuevo">
             <input name="concepto" maxlength="80" placeholder="¿En qué se gastó?" aria-label="Concepto" autocomplete="off" enterkeyhint="next">
             <input name="monto" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off" enterkeyhint="done">
-            <select name="pago" aria-label="Quién pagó"></select>
+            <select name="pago" aria-label="De dónde salió el dinero"></select>
             <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Agregar</button>
           </form>
-          <p class="ayuda">Escribe el concepto y el monto, y toca Agregar. Se queda quien pagó para que metas varios seguidos. Toca un gasto para editarlo o dividirlo solo entre algunos.</p>
+          <p class="ayuda">Escribe el concepto y el monto, elige de cuál efectivo salió y toca Agregar. Se queda lo elegido para que metas varios seguidos. Toca un gasto para editarlo o dividirlo solo entre algunos.</p>
         </section>
         <section class="caja"><div id="cu-lista"></div></section>
       </div>
@@ -175,22 +175,25 @@
         </section>
         <section class="caja">
           <h2 class="caja-t">Gasté en efectivo</h2>
-          <p class="ayuda">Cada gasto que anotes aquí se rebaja solo del efectivo y también cuenta en el total de gastos.</p>
+          <p class="ayuda">Elige de cuál efectivo salió el dinero: el gasto se rebaja solo de ese monto y también cuenta en el total de gastos.</p>
           <form class="cu-ef-nuevo cu-ef-gasto" id="cu-ef-gasto">
             <input name="concepto" maxlength="80" placeholder="¿En qué se gastó?" aria-label="Concepto" autocomplete="off" enterkeyhint="next">
             <input name="monto" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off" enterkeyhint="done">
+            <select name="bolsa" aria-label="De cuál efectivo salió"></select>
             <button type="submit" class="b b-pri"><i class="fa-solid fa-minus"></i> Rebajar</button>
           </form>
         </section>
         <section class="caja">
           <h2 class="caja-t">Efectivo que vamos sacando</h2>
-          <p class="ayuda">Anota cada vez que saques efectivo; se suma al disponible.</p>
+          <p class="ayuda">Anota cada monto de efectivo que saques (y quién lo sacó). Luego eliges de cuál se pagó cada gasto.</p>
           <form class="cu-ef-nuevo" id="cu-ef-nuevo">
             <input name="monto" inputmode="decimal" placeholder="Monto sacado" aria-label="Monto sacado" autocomplete="off" required>
-            <input name="nota" maxlength="80" placeholder="Nota (opcional)" aria-label="Nota" autocomplete="off">
+            <input name="nota" maxlength="80" placeholder="Nota (ej. Cajero BBVA)" aria-label="Nota" autocomplete="off">
+            <select name="persona" aria-label="Quién lo sacó"></select>
             <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Agregar</button>
           </form>
         </section>
+        <section class="caja"><h2 class="caja-t">Efectivo sacado</h2><div class="cu-bolsas" id="cu-ef-bolsas"></div></section>
         <section class="caja"><h2 class="caja-t">Movimientos</h2><div id="cu-ef-lista"></div></section>
       </div>
 
@@ -583,6 +586,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=13"></script>
-  <script type="module" src="js/panel.js?v=34"></script>
+  <script type="module" src="js/panel.js?v=35"></script>
 </body>
 </html>

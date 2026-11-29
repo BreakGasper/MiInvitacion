@@ -1,7 +1,7 @@
 /* Panel › Cuentas: gastos entre varias personas, quién le debe a quién y el efectivo que se va sacando.
    /cuentas/personas/{id}  { nombre, creado }
-   /cuentas/gastos/{id}    { concepto, monto, pago: personaId | 'efectivo', entre?: [personaId…] (vacío = todos), creado }
-   /cuentas/efectivo/{id}  { monto, nota?, creado }   → dinero en efectivo que se fue sacando */
+   /cuentas/gastos/{id}    { concepto, monto, pago: efectivoId (de dónde salió el dinero) | personaId | 'efectivo' (viejo), entre?: [personaId…] (vacío = todos), creado }
+   /cuentas/efectivo/{id}  { monto, nota?, persona?, creado }   → cada efectivo que se sacó (persona = quién lo sacó); los gastos se pagan de uno de estos */
 import {
   ref, onValue, set, update, remove, push,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
@@ -29,18 +29,24 @@ export function iniciarCuentas({ db, esc, toast }) {
   };
   const fechaTxt = (t) => (t ? new Date(t).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : '');
   const personas = () => Object.entries(st.personas).sort(([, a], [, b]) => (a.creado || 0) - (b.creado || 0));
-  const nombre = (id) => (id === 'efectivo' ? 'Efectivo' : st.personas[id]?.nombre || '(quitado)');
+  const bolsas = () => Object.entries(st.efectivo).sort(([, a], [, b]) => (a.creado || 0) - (b.creado || 0));
+  const esEf = (g) => g.pago === 'efectivo' || !!st.efectivo[g.pago]; // gasto pagado con efectivo
+  const gastadoDe = (bid) => r2(Object.values(st.gastos).filter((g) => g.pago === bid).reduce((a, g) => a + (g.monto || 0), 0));
+  const quedaDe = (bid) => r2((st.efectivo[bid]?.monto || 0) - gastadoDe(bid));
+  const etqBolsa = (id) => { const e = st.efectivo[id]; return e ? `${e.nota || 'Efectivo'} ${peso(e.monto)}` : ''; };
+  const nombre = (id) => (id === 'efectivo' ? 'Efectivo' : st.efectivo[id] ? etqBolsa(id) : st.personas[id]?.nombre || '(quitado)');
   const gastos = () => Object.entries(st.gastos).sort(([, a], [, b]) => (b.creado || 0) - (a.creado || 0)); // el más nuevo arriba
   const efectivoSacado = () => r2(Object.values(st.efectivo).reduce((a, e) => a + (e.monto || 0), 0));
-  const gastadoEfectivo = () => r2(Object.values(st.gastos).filter((g) => g.pago === 'efectivo').reduce((a, g) => a + (g.monto || 0), 0));
+  const gastadoEfectivo = () => r2(Object.values(st.gastos).filter(esEf).reduce((a, g) => a + (g.monto || 0), 0));
 
   // Cuánto pagó cada quien, cuánto le toca y cuánto le deben (+) o debe (−). El efectivo común no entra: ya es de todos.
   function balances() {
     const ps = personas();
     const b = Object.fromEntries(ps.map(([id, p]) => [id, { id, nombre: p.nombre, pago: 0, toca: 0 }]));
     Object.values(st.gastos).forEach((g) => {
-      if (g.pago === 'efectivo' || !b[g.pago]) return;
-      b[g.pago].pago += g.monto || 0;
+      const quien = st.efectivo[g.pago] ? st.efectivo[g.pago].persona : g.pago; // con efectivo, "pagó" quien lo sacó
+      if (g.pago === 'efectivo' || !b[quien]) return;
+      b[quien].pago += g.monto || 0;
       const entre = (g.entre || []).filter((id) => b[id]);
       const part = entre.length ? entre : ps.map(([id]) => id);
       part.forEach((id) => { b[id].toca += (g.monto || 0) / part.length; });
@@ -63,7 +69,14 @@ export function iniciarCuentas({ db, esc, toast }) {
     return pagos;
   }
 
-  const opcionesPago = (sel) => `${personas().map(([id, p]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}<option value="efectivo" ${sel === 'efectivo' ? 'selected' : ''}>💵 Efectivo</option>`;
+  // De dónde salió el dinero: primero los montos de efectivo que se sacaron (con lo que les queda), luego, si alguien pagó de su bolsillo, las personas
+  const opcionesBolsa = (sel) => bolsas().map(([id, e]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>💵 ${esc(e.nota || 'Efectivo')} · ${esc(peso(e.monto))} (quedan ${esc(peso(quedaDe(id)))})</option>`).join('');
+  const opcionesPago = (sel) => `${opcionesBolsa(sel)}${personas().length ? `<optgroup label="Pagó de su bolsillo">${personas().map(([id, p]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</optgroup>` : ''}${sel === 'efectivo' ? '<option value="efectivo" selected>💵 Efectivo (sin asignar)</option>' : ''}`;
+  const pagoPorDefecto = () => {
+    if (st.pago && (st.efectivo[st.pago] || st.personas[st.pago])) return st.pago;
+    const b = bolsas().find(([id]) => quedaDe(id) > 0) || bolsas()[0];
+    return b ? b[0] : (personas()[0]?.[0] || '');
+  };
 
   /* ---------------- pintar ---------------- */
   function pintar() {
@@ -89,9 +102,17 @@ export function iniciarCuentas({ db, esc, toast }) {
       ? personas().map(([id, p]) => `<span class="cu-chip"><button type="button" class="cu-nom" data-a="renombrar" data-i="${esc(id)}" title="Cambiar nombre">${esc(p.nombre)}</button><button type="button" class="cu-x" data-a="quitar-persona" data-i="${esc(id)}" aria-label="Quitar a ${esc(p.nombre)}"><i class="fa-solid fa-xmark"></i></button></span>`).join('')
       : '<span class="vacio">Agrega a las personas que van a repartir los gastos (ej. Carlos, Monse…).</span>';
     const f = $('#cu-nuevo');
-    const actual = f.pago.value || st.pago;
+    const actual = f.pago.value && (st.efectivo[f.pago.value] || st.personas[f.pago.value]) ? f.pago.value : pagoPorDefecto();
     f.pago.innerHTML = opcionesPago(actual);
     if (actual) f.pago.value = actual;
+    const g = $('#cu-ef-gasto');
+    const bsel = g.bolsa.value && st.efectivo[g.bolsa.value] ? g.bolsa.value : (bolsas().find(([id]) => quedaDe(id) > 0) || bolsas()[0] || [''])[0];
+    g.bolsa.innerHTML = bolsas().length ? opcionesBolsa(bsel) : '<option value="">(primero anota el efectivo)</option>';
+    if (bsel) g.bolsa.value = bsel;
+    const e = $('#cu-ef-nuevo');
+    const psel = e.persona.value;
+    e.persona.innerHTML = `<option value="">¿Quién lo sacó? (opcional)</option>${personas().map(([id, p]) => `<option value="${esc(id)}">${esc(p.nombre)}</option>`).join('')}`;
+    e.persona.value = st.personas[psel] ? psel : '';
   }
 
   function pintarGastos() {
@@ -100,7 +121,7 @@ export function iniciarCuentas({ db, esc, toast }) {
       <li class="cu-item">
         <button type="button" class="cu-fila" data-a="editar" data-i="${esc(id)}" title="Editar">
           <span class="cu-concepto">${esc(g.concepto)}</span>
-          <span class="cu-quien ${g.pago === 'efectivo' ? 'ef' : ''}">${g.pago === 'efectivo' ? '💵 ' : ''}${esc(nombre(g.pago))}${g.entre?.length ? ` · entre ${g.entre.filter((x) => st.personas[x]).length}` : ''} · ${esc(fechaTxt(g.creado))}</span>
+          <span class="cu-quien ${esEf(g) ? 'ef' : ''}">${esEf(g) ? '💵 ' : ''}${esc(nombre(g.pago))}${st.efectivo[g.pago]?.persona && st.personas[st.efectivo[g.pago].persona] ? ` (${esc(st.personas[st.efectivo[g.pago].persona].nombre)})` : ''}${g.entre?.length ? ` · entre ${g.entre.filter((x) => st.personas[x]).length}` : ''} · ${esc(fechaTxt(g.creado))}</span>
         </button>
         <span class="cu-monto">${esc(peso(g.monto))}</span>
       </li>`).join('')}</ul>`
@@ -117,10 +138,18 @@ export function iniciarCuentas({ db, esc, toast }) {
     $('#cu-ef-barra').style.width = `${pct}%`;
     $('#cu-ef-barra-t').textContent = sacado > 0 ? `Llevas gastado el ${pct}% del efectivo (${peso(gast)} de ${peso(sacado)}).` : 'Anota el efectivo que saques para ir viendo cuánto queda.';
     $('#cu-ef-barra').parentElement.classList.toggle('rojo', dispo < 0);
+    $('#cu-ef-bolsas').innerHTML = bolsas().length ? bolsas().map(([id, e]) => {
+      const q = quedaDe(id); const gb = gastadoDe(id); const pc = e.monto > 0 ? Math.min(100, Math.round((gb / e.monto) * 100)) : 0;
+      return `<button type="button" class="cu-bolsa ${q < 0 ? 'rojo' : ''}" data-a="editar-ef" data-i="${esc(id)}" title="Editar">
+        <span class="cu-bolsa-t"><b>${esc(e.nota || 'Efectivo')}</b> <small>${esc(fechaTxt(e.creado))}${e.persona && st.personas[e.persona] ? ` · lo sacó ${esc(st.personas[e.persona].nombre)}` : ''}</small></span>
+        <span class="cu-bolsa-m">${esc(peso(q))} <small>de ${esc(peso(e.monto))}</small></span>
+        <span class="barra-prog"><span style="width:${pc}%"></span></span>
+      </button>`;
+    }).join('') : '<p class="vacio">Anota abajo el efectivo que saques. Cada monto aparece aquí con lo que le va quedando.</p>';
     // Movimientos con saldo corrido (entradas de efectivo y gastos pagados en efectivo)
     const mov = [
       ...Object.entries(st.efectivo).map(([id, e]) => ({ id, tipo: 'in', m: e.monto || 0, t: e.nota || 'Efectivo sacado', creado: e.creado || 0 })),
-      ...Object.entries(st.gastos).filter(([, g]) => g.pago === 'efectivo').map(([id, g]) => ({ id, tipo: 'out', m: g.monto || 0, t: g.concepto, creado: g.creado || 0 })),
+      ...Object.entries(st.gastos).filter(([, g]) => esEf(g)).map(([id, g]) => ({ id, tipo: 'out', m: g.monto || 0, t: g.concepto, creado: g.creado || 0 })),
     ].sort((a, b) => a.creado - b.creado);
     let saldo = 0;
     mov.forEach((x) => { saldo = r2(saldo + (x.tipo === 'in' ? x.m : -x.m)); x.saldo = saldo; });
@@ -197,18 +226,19 @@ export function iniciarCuentas({ db, esc, toast }) {
   // editar efectivo
   const dE = crearDlg('dlg-cu-ef', `<form><h2>Efectivo sacado</h2>
     <label>Monto <input name="monto" inputmode="decimal" required autocomplete="off"></label>
-    <label>Nota <input name="nota" maxlength="80" autocomplete="off" placeholder="Retiro del cajero, etc."></label>${btns(true)}</form>`);
+    <label>Nota <input name="nota" maxlength="80" autocomplete="off" placeholder="Retiro del cajero, etc."></label>
+    <label>¿Quién lo sacó? <select name="persona"></select></label>${btns(true)}</form>`);
   const fE = dE.querySelector('form'); let idE = null;
-  const abrirEf = (id) => { const e = st.efectivo[id]; if (!e) return; idE = id; fE.monto.value = e.monto ?? ''; fE.nota.value = e.nota || ''; dE.showModal(); document.activeElement?.blur?.(); };
+  const abrirEf = (id) => { const e = st.efectivo[id]; if (!e) return; idE = id; fE.monto.value = e.monto ?? ''; fE.nota.value = e.nota || ''; fE.persona.innerHTML = `<option value="">— nadie en particular —</option>${personas().map(([pid, p]) => `<option value="${esc(pid)}" ${e.persona === pid ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}`; dE.showModal(); document.activeElement?.blur?.(); };
   dE.querySelector('[data-d="quitar"]').addEventListener('click', () => {
-    if (idE && confirm('¿Quitar este movimiento de efectivo?')) { dE.close(); guardar(() => remove(ref(db, `cuentas/efectivo/${idE}`)), 'Quitado'); }
+    if (idE && confirm(Object.values(st.gastos).some((g) => g.pago === idE) ? 'Este efectivo ya tiene gastos asignados. Si lo quitas, esos gastos quedarán sin dinero asignado. ¿Quitarlo?' : '¿Quitar este efectivo?')) { dE.close(); guardar(() => remove(ref(db, `cuentas/efectivo/${idE}`)), 'Quitado'); }
   });
   fE.addEventListener('submit', (e) => {
     e.preventDefault();
     const monto = num(fE.monto.value);
     if (!idE || monto <= 0) { toast('Pon el monto'); return; }
     const id = idE; dE.close();
-    guardar(() => update(ref(db, `cuentas/efectivo/${id}`), { monto, nota: fE.nota.value.trim().slice(0, 80) || null }), 'Guardado');
+    guardar(() => update(ref(db, `cuentas/efectivo/${id}`), { monto, nota: fE.nota.value.trim().slice(0, 80) || null, persona: fE.persona.value || null }), 'Guardado');
   });
 
   // pegar lista de gastos (uno por renglón: "Cerveza 1500")
@@ -262,8 +292,8 @@ export function iniciarCuentas({ db, esc, toast }) {
     if (b.dataset.a === 'renombrar') {
       const n = prompt('Nombre:', p.nombre);
       if (n && n.trim()) guardar(() => update(ref(db, `cuentas/personas/${id}`), { nombre: n.trim().slice(0, 30) }));
-    } else if (Object.values(st.gastos).some((g) => g.pago === id)) {
-      toast(`${p.nombre} tiene gastos pagados: cámbialos a otra persona antes de quitarlo`);
+    } else if (Object.values(st.gastos).some((g) => g.pago === id) || Object.values(st.efectivo).some((e) => e.persona === id)) {
+      toast(`${p.nombre} tiene gastos o efectivo a su nombre: cámbialos antes de quitarlo`);
     } else if (confirm(`¿Quitar a ${p.nombre}?`)) {
       guardar(() => remove(ref(db, `cuentas/personas/${id}`)));
     }
@@ -275,12 +305,12 @@ export function iniciarCuentas({ db, esc, toast }) {
     const f = e.currentTarget;
     const concepto = f.concepto.value.trim(); const monto = num(f.monto.value);
     if (!concepto || monto <= 0) { toast('Pon el concepto y el monto'); return; }
-    if (!f.pago.value) { toast('Primero agrega a las personas'); return; }
+    if (!f.pago.value) { toast('Primero anota el efectivo que sacaste o agrega a las personas'); return; }
     st.pago = f.pago.value;
-    const queda = r2(efectivoSacado() - gastadoEfectivo() - monto);
+    const queda = st.efectivo[f.pago.value] ? r2(quedaDe(f.pago.value) - monto) : null;
     guardar(async () => {
       await set(push(ref(db, 'cuentas/gastos')), { concepto: concepto.slice(0, 80), monto, pago: f.pago.value, creado: Date.now() });
-    }, f.pago.value === 'efectivo' ? (queda < 0 ? `Ojo: te pasaste ${peso(-queda)} del efectivo` : `Rebajado. Quedan ${peso(queda)}`) : '');
+    }, queda === null ? '' : (queda < 0 ? `Ojo: te pasaste ${peso(-queda)} de ese efectivo` : `Rebajado. Quedan ${peso(queda)}`));
     f.concepto.value = ''; f.monto.value = ''; f.concepto.focus();
   });
   $('#cu-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-a="editar"]'); if (b) abrirGasto(b.dataset.i); });
@@ -291,7 +321,8 @@ export function iniciarCuentas({ db, esc, toast }) {
     if (monto <= 0) { toast('Pon el monto'); return; }
     const dato = { monto, creado: Date.now() }; const nota = f.nota.value.trim();
     if (nota) dato.nota = nota.slice(0, 80);
-    guardar(() => set(push(ref(db, 'cuentas/efectivo')), dato));
+    if (f.persona.value) dato.persona = f.persona.value;
+    guardar(() => set(push(ref(db, 'cuentas/efectivo')), dato), 'Efectivo agregado');
     f.reset(); f.monto.focus();
   });
   // Gasto pagado con el efectivo: se rebaja solo del disponible
@@ -300,9 +331,12 @@ export function iniciarCuentas({ db, esc, toast }) {
     const f = e.currentTarget;
     const concepto = f.concepto.value.trim(); const monto = num(f.monto.value);
     if (!concepto || monto <= 0) { toast('Pon el concepto y el monto'); return; }
-    const queda = r2(efectivoSacado() - gastadoEfectivo() - monto);
-    guardar(() => set(push(ref(db, 'cuentas/gastos')), { concepto: concepto.slice(0, 80), monto, pago: 'efectivo', creado: Date.now() }),
-      queda < 0 ? `Ojo: te pasaste ${peso(-queda)} del efectivo` : `Rebajado. Quedan ${peso(queda)}`);
+    const bid = f.bolsa.value;
+    if (!bid || !st.efectivo[bid]) { toast('Primero anota el efectivo que sacaste'); return; }
+    st.pago = bid;
+    const queda = r2(quedaDe(bid) - monto);
+    guardar(() => set(push(ref(db, 'cuentas/gastos')), { concepto: concepto.slice(0, 80), monto, pago: bid, creado: Date.now() }),
+      queda < 0 ? `Ojo: te pasaste ${peso(-queda)} de ese efectivo` : `Rebajado. Quedan ${peso(queda)}`);
     f.reset(); f.concepto.focus();
   });
   $('#cu-ef-lista').addEventListener('click', (e) => {
