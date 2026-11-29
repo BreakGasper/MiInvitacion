@@ -639,3 +639,9 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
   .cu-f-nuevo input[name="monto"] { grid-area: m; }
   .cu-f-nuevo .b { grid-area: b; }
 }
+
+/* ============ DIÁLOGOS: se desliza el diálogo, no la página de atrás ============ */
+html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
+dialog { max-height: 90vh; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+dialog[open] { touch-action: pan-y; }
+dialog::backdrop { touch-action: none; }
