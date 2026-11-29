@@ -8,7 +8,7 @@ import {
 
 export function iniciarCuentas({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
-  const st = { personas: {}, gastos: {}, efectivo: {}, sub: 'gastos', pago: '' };
+  const st = { personas: {}, gastos: {}, efectivo: {}, sub: 'gastos', pago: '', fuente: '' };
 
   onValue(ref(db, 'cuentas'), (snap) => {
     const v = snap.val() || {};
@@ -31,6 +31,7 @@ export function iniciarCuentas({ db, esc, toast }) {
   const personas = () => Object.entries(st.personas).sort(([, a], [, b]) => (a.creado || 0) - (b.creado || 0));
   const bolsas = () => Object.entries(st.efectivo).sort(([, a], [, b]) => (a.creado || 0) - (b.creado || 0));
   const esEf = (g) => g.pago === 'efectivo' || !!st.efectivo[g.pago]; // gasto pagado con efectivo
+  const gastosDe = (bid) => Object.values(st.gastos).filter((g) => g.pago === bid).length;
   const gastadoDe = (bid) => r2(Object.values(st.gastos).filter((g) => g.pago === bid).reduce((a, g) => a + (g.monto || 0), 0));
   const quedaDe = (bid) => r2((st.efectivo[bid]?.monto || 0) - gastadoDe(bid));
   const etqBolsa = (id) => { // nombre corto; si hay dos con la misma nota, se agrega la fecha
@@ -74,7 +75,7 @@ export function iniciarCuentas({ db, esc, toast }) {
   }
 
   // De dónde salió el dinero: primero los montos de efectivo que se sacaron (con lo que les queda), luego, si alguien pagó de su bolsillo, las personas
-  const opcionesBolsa = (sel) => bolsas().map(([id, e]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>💵 ${esc(e.nota || 'Efectivo')} · ${esc(peso(e.monto))} (quedan ${esc(peso(quedaDe(id)))})</option>`).join('');
+  const opcionesBolsa = (sel) => bolsas().map(([id, e]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>💵 ${esc(e.nota || 'Efectivo')} · quedan ${esc(peso(quedaDe(id)))}</option>`).join('');
   const opcionesPago = (sel) => `${opcionesBolsa(sel)}${personas().length ? `<optgroup label="Pagó de su bolsillo">${personas().map(([id, p]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(p.nombre)}</option>`).join('')}</optgroup>` : ''}${sel === 'efectivo' ? '<option value="efectivo" selected>💵 Efectivo (sin asignar)</option>' : ''}`;
   const pagoPorDefecto = () => {
     if (st.pago && (st.efectivo[st.pago] || st.personas[st.pago])) return st.pago;
@@ -99,6 +100,7 @@ export function iniciarCuentas({ db, esc, toast }) {
     pintarGastos();
     pintarEfectivo();
     pintarCuentas();
+    if (typeof dF !== 'undefined' && dF.open) pintarFuente();
   }
 
   function pintarPersonas() {
@@ -144,9 +146,9 @@ export function iniciarCuentas({ db, esc, toast }) {
     $('#cu-ef-barra').parentElement.classList.toggle('rojo', dispo < 0);
     $('#cu-ef-bolsas').innerHTML = bolsas().length ? bolsas().map(([id, e]) => {
       const q = quedaDe(id); const gb = gastadoDe(id); const pc = e.monto > 0 ? Math.min(100, Math.round((gb / e.monto) * 100)) : 0;
-      return `<button type="button" class="cu-bolsa ${q < 0 ? 'rojo' : ''}" data-a="editar-ef" data-i="${esc(id)}" title="Editar">
+      return `<button type="button" class="cu-bolsa ${q < 0 ? 'rojo' : ''}" data-a="fuente" data-i="${esc(id)}" title="Ver gastos">
         <span class="cu-bolsa-t"><b>${esc(e.nota || 'Efectivo')}</b> <small>${esc(fechaTxt(e.creado))}${e.persona && st.personas[e.persona] ? ` · lo sacó ${esc(st.personas[e.persona].nombre)}` : ''}</small></span>
-        <span class="cu-bolsa-m">${esc(peso(q))} <small>de ${esc(peso(e.monto))}</small></span>
+        <span class="cu-bolsa-m">${esc(peso(q))} <small>de ${esc(peso(e.monto))} · ${gastosDe(id)} gastos</small></span>
         <span class="barra-prog"><span style="width:${pc}%"></span></span>
       </button>`;
     }).join('') : '<p class="vacio">Anota abajo el efectivo que saques. Cada monto aparece aquí con lo que le va quedando.</p>';
@@ -177,12 +179,12 @@ export function iniciarCuentas({ db, esc, toast }) {
     const pct = (m) => (total > 0 ? Math.round((m / total) * 100) : 0);
 
     // Por fuente del dinero: cada efectivo sacado y cada persona que pagó de su bolsillo
-    const filas = bolsas().map(([id, e]) => ({ n: `💵 ${e.nota || 'Efectivo'}${e.persona && st.personas[e.persona] ? ` (${st.personas[e.persona].nombre})` : ''}`, sacado: e.monto || 0, gastos: todos.filter(([, g]) => g.pago === id), queda: quedaDe(id) }));
+    const filas = bolsas().map(([id, e]) => ({ id, n: `💵 ${e.nota || 'Efectivo'}${e.persona && st.personas[e.persona] ? ` (${st.personas[e.persona].nombre})` : ''}`, sacado: e.monto || 0, gastos: todos.filter(([, g]) => g.pago === id), queda: quedaDe(id) }));
     const sinAsignar = todos.filter(([, g]) => g.pago === 'efectivo');
-    if (sinAsignar.length) filas.push({ n: '💵 Efectivo (sin asignar)', sacado: null, gastos: sinAsignar, queda: null });
+    if (sinAsignar.length) filas.push({ id: 'efectivo', n: '💵 Efectivo (sin asignar)', sacado: null, gastos: sinAsignar, queda: null });
     personas().forEach(([id, p]) => {
       const gs = todos.filter(([, g]) => g.pago === id);
-      if (gs.length) filas.push({ n: p.nombre, sacado: null, gastos: gs, queda: null });
+      if (gs.length) filas.push({ id, n: p.nombre, sacado: null, gastos: gs, queda: null });
     });
     const suma = (gs) => r2(gs.reduce((a, [, g]) => a + (g.monto || 0), 0));
 
@@ -203,9 +205,10 @@ export function iniciarCuentas({ db, esc, toast }) {
       </div>
 
       <h3 class="cu-sub-t">Por fuente del dinero</h3>
+      <p class="ayuda">Toca una fila para ver y editar sus gastos.</p>
       ${filas.length ? `<div class="tabla-scroll"><table class="tabla cu-tabla">
         <thead><tr><th>Fuente</th><th class="der">Gastos</th><th class="der">Gastado</th><th class="der">Queda</th></tr></thead>
-        <tbody>${filas.map((f) => `<tr><td>${esc(f.n)}</td><td class="der">${f.gastos.length}</td><td class="der">${esc(peso(suma(f.gastos)))}</td><td class="der ${f.queda !== null && f.queda < 0 ? 'menos' : ''}">${f.queda === null ? '—' : esc(peso(f.queda))}</td></tr>`).join('')}</tbody>
+        <tbody>${filas.map((f) => `<tr class="cu-fuente" data-fuente="${esc(f.id)}" tabindex="0"><td>${esc(f.n)} <i class="fa-solid fa-chevron-right cu-ver"></i></td><td class="der">${f.gastos.length}</td><td class="der">${esc(peso(suma(f.gastos)))}</td><td class="der ${f.queda !== null && f.queda < 0 ? 'menos' : ''}">${f.queda === null ? '—' : esc(peso(f.queda))}</td></tr>`).join('')}</tbody>
         <tfoot><tr><td><b>Total</b></td><td class="der"><b>${todos.length}</b></td><td class="der"><b>${esc(peso(total))}</b></td><td class="der"><b>${esc(peso(r2(sacado - conEf)))}</b></td></tr></tfoot>
       </table></div>` : '<p class="vacio">Todavía no hay gastos ni efectivo.</p>'}
 
@@ -237,11 +240,75 @@ export function iniciarCuentas({ db, esc, toast }) {
   };
   const btns = (quitar) => `<div class="dlg-botones">${quitar ? '<button type="button" class="b b-sec b-peligro" data-d="quitar"><i class="fa-solid fa-trash"></i> Quitar</button>' : ''}<button type="button" class="b b-sec" data-d="cancelar">Cancelar</button><button type="submit" class="b b-pri">Guardar</button></div>`;
 
+  // detalle de una lista de donde se gastó (un efectivo o una persona): ver, agregar y editar sus gastos
+  const dF = crearDlg('dlg-cu-fuente', '<div id="cu-fuente-c"></div>');
+  const tituloFuente = (id) => {
+    const e = st.efectivo[id];
+    if (e) return `💵 ${etqBolsa(id)}${e.persona && st.personas[e.persona] ? ` · lo sacó ${st.personas[e.persona].nombre}` : ''}`;
+    return id === 'efectivo' ? '💵 Efectivo (sin asignar)' : `Pagó ${st.personas[id]?.nombre || ''}`;
+  };
+  function pintarFuente() {
+    const id = st.fuente; const e = st.efectivo[id];
+    if (!e && !st.personas[id] && id !== 'efectivo') { dF.close(); return; }
+    const c = $('#cu-fuente-c');
+    const enForm = dF.contains(document.activeElement) && document.activeElement.closest('form');
+    const v0 = c.querySelector('[name=concepto]')?.value || ''; const v1 = c.querySelector('[name=monto]')?.value || '';
+    const lista = gastos().filter(([, g]) => g.pago === id);
+    const gastado = r2(lista.reduce((a, [, g]) => a + (g.monto || 0), 0));
+    const queda = e ? quedaDe(id) : null;
+    const pc = e && e.monto > 0 ? Math.min(100, Math.round((gastado / e.monto) * 100)) : 0;
+    c.innerHTML = `
+      <h2>${esc(tituloFuente(id))}</h2>
+      <div class="cu-f-res">
+        ${e ? `<div><b>${esc(peso(e.monto))}</b><small>Sacado</small></div>` : ''}
+        <div><b>${esc(peso(gastado))}</b><small>Gastado (${lista.length})</small></div>
+        ${e ? `<div class="${queda < 0 ? 'menos' : 'mas'}"><b>${esc(peso(queda))}</b><small>Queda</small></div>` : ''}
+      </div>
+      ${e ? `<div class="barra-prog ${queda < 0 ? 'rojo' : ''}"><span style="width:${pc}%"></span></div>` : ''}
+      <form class="cu-f-nuevo" data-f="nuevo">
+        <input name="concepto" maxlength="80" placeholder="Agregar gasto aquí: ¿en qué?" aria-label="Concepto" autocomplete="off" enterkeyhint="next" value="${esc(v0)}">
+        <input name="monto" inputmode="decimal" placeholder="Monto" aria-label="Monto" autocomplete="off" enterkeyhint="done" value="${esc(v1)}">
+        <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Agregar</button>
+      </form>
+      ${lista.length ? `<ul class="cu-items">${lista.map(([gid, g]) => `
+        <li class="cu-item">
+          <button type="button" class="cu-fila" data-a="gasto" data-i="${esc(gid)}" title="Editar">
+            <span class="cu-concepto">${esc(g.concepto)}</span>
+            <span class="cu-quien">${esc(fechaTxt(g.creado))}${g.entre?.length ? ` · entre ${g.entre.filter((x) => st.personas[x]).length}` : ''} · toca para editar</span>
+          </button>
+          <span class="cu-monto">${esc(peso(g.monto))}</span>
+        </li>`).join('')}</ul>` : '<p class="vacio">Todavía no hay gastos aquí.</p>'}
+      <div class="dlg-botones">
+        ${e ? '<button type="button" class="b b-sec" data-a="monto"><i class="fa-solid fa-pen"></i> Editar monto</button>' : ''}
+        <button type="button" class="b b-pri" data-d="cancelar">Cerrar</button>
+      </div>`;
+    if (enForm) c.querySelector('[name=concepto]').focus();
+  }
+  const abrirFuente = (id) => { st.fuente = id; pintarFuente(); if (!dF.open) dF.showModal(); document.activeElement?.blur?.(); };
+  dF.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a]'); if (!b) return;
+    if (b.dataset.a === 'gasto') abrirGasto(b.dataset.i);
+    else if (b.dataset.a === 'monto') abrirEf(st.fuente);
+  });
+  dF.addEventListener('click', (e) => { if (e.target.closest('[data-d="cancelar"]')) dF.close(); });
+  dF.addEventListener('submit', (e) => {
+    const f = e.target.closest('form[data-f="nuevo"]'); if (!f) return;
+    e.preventDefault();
+    const concepto = f.concepto.value.trim(); const monto = num(f.monto.value);
+    if (!concepto || monto <= 0) { toast('Pon el concepto y el monto'); return; }
+    const id = st.fuente;
+    const queda = st.efectivo[id] ? r2(quedaDe(id) - monto) : null;
+    f.concepto.value = ''; f.monto.value = ''; f.concepto.focus();
+    guardar(() => set(push(ref(db, 'cuentas/gastos')), { concepto: concepto.slice(0, 80), monto, pago: id, creado: Date.now() }),
+      queda === null ? 'Gasto agregado' : (queda < 0 ? `Ojo: te pasaste ${peso(-queda)} de ese efectivo` : `Rebajado. Quedan ${peso(queda)}`));
+  });
+
   // editar gasto
   const dG = crearDlg('dlg-cuenta', `<form><h2>Editar gasto</h2>
     <label>Concepto <input name="concepto" maxlength="80" required autocomplete="off"></label>
     <label>Monto <input name="monto" inputmode="decimal" required autocomplete="off"></label>
-    <label>Quién lo pagó <select name="pago"></select></label>
+    <label>De dónde salió <select name="pago"></select></label>
+    <p class="ayuda">Si lo dejas igual, el gasto se queda en esa lista. Cámbialo para pasarlo a otra.</p>
     <fieldset class="cu-entre"><legend>Se divide entre</legend><div id="cu-entre"></div></fieldset>${btns(true)}</form>`);
   const fG = dG.querySelector('form'); let idG = null;
   const abrirGasto = (id) => {
@@ -388,7 +455,10 @@ export function iniciarCuentas({ db, esc, toast }) {
     if (b.dataset.a === 'editar-ef') abrirEf(b.dataset.i); else abrirGasto(b.dataset.i);
   };
   $('#cu-ef-lista').addEventListener('click', clicEfectivo);
-  $('#cu-ef-bolsas').addEventListener('click', clicEfectivo); // tocar la tarjeta de un efectivo para editar su monto
+  $('#cu-ef-bolsas').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) abrirFuente(b.dataset.i); }); // tocar un efectivo: ver y editar sus gastos
+  const abrirDesdeFila = (e) => { const tr = e.target.closest('tr[data-fuente]'); if (tr && (e.type === 'click' || e.key === 'Enter')) abrirFuente(tr.dataset.fuente); };
+  $('#cu-cuentas').addEventListener('click', abrirDesdeFila);
+  $('#cu-cuentas').addEventListener('keydown', abrirDesdeFila);
 
   $('#cu-compartir').addEventListener('click', async () => {
     const bs = balances(); const pagos = liquidar(bs);
