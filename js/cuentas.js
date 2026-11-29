@@ -113,6 +113,10 @@ export function iniciarCuentas({ db, esc, toast }) {
       <div class="dato"><div class="dato-n">${esc(peso(sacado))}</div><div class="dato-t">Efectivo sacado</div></div>
       <div class="dato pend"><div class="dato-n">${esc(peso(gast))}</div><div class="dato-t">Gastado en efectivo</div></div>
       <div class="dato ${dispo < 0 ? 'no' : 'si'}"><div class="dato-n">${esc(peso(dispo))}</div><div class="dato-t">Disponible</div></div>`;
+    const pct = sacado > 0 ? Math.min(100, Math.round((gast / sacado) * 100)) : 0;
+    $('#cu-ef-barra').style.width = `${pct}%`;
+    $('#cu-ef-barra-t').textContent = sacado > 0 ? `Llevas gastado el ${pct}% del efectivo (${peso(gast)} de ${peso(sacado)}).` : 'Anota el efectivo que saques para ir viendo cuánto queda.';
+    $('#cu-ef-barra').parentElement.classList.toggle('rojo', dispo < 0);
     // Movimientos con saldo corrido (entradas de efectivo y gastos pagados en efectivo)
     const mov = [
       ...Object.entries(st.efectivo).map(([id, e]) => ({ id, tipo: 'in', m: e.monto || 0, t: e.nota || 'Efectivo sacado', creado: e.creado || 0 })),
@@ -273,9 +277,10 @@ export function iniciarCuentas({ db, esc, toast }) {
     if (!concepto || monto <= 0) { toast('Pon el concepto y el monto'); return; }
     if (!f.pago.value) { toast('Primero agrega a las personas'); return; }
     st.pago = f.pago.value;
+    const queda = r2(efectivoSacado() - gastadoEfectivo() - monto);
     guardar(async () => {
       await set(push(ref(db, 'cuentas/gastos')), { concepto: concepto.slice(0, 80), monto, pago: f.pago.value, creado: Date.now() });
-    });
+    }, f.pago.value === 'efectivo' ? (queda < 0 ? `Ojo: te pasaste ${peso(-queda)} del efectivo` : `Rebajado. Quedan ${peso(queda)}`) : '');
     f.concepto.value = ''; f.monto.value = ''; f.concepto.focus();
   });
   $('#cu-lista').addEventListener('click', (e) => { const b = e.target.closest('[data-a="editar"]'); if (b) abrirGasto(b.dataset.i); });
@@ -288,6 +293,17 @@ export function iniciarCuentas({ db, esc, toast }) {
     if (nota) dato.nota = nota.slice(0, 80);
     guardar(() => set(push(ref(db, 'cuentas/efectivo')), dato));
     f.reset(); f.monto.focus();
+  });
+  // Gasto pagado con el efectivo: se rebaja solo del disponible
+  $('#cu-ef-gasto').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    const concepto = f.concepto.value.trim(); const monto = num(f.monto.value);
+    if (!concepto || monto <= 0) { toast('Pon el concepto y el monto'); return; }
+    const queda = r2(efectivoSacado() - gastadoEfectivo() - monto);
+    guardar(() => set(push(ref(db, 'cuentas/gastos')), { concepto: concepto.slice(0, 80), monto, pago: 'efectivo', creado: Date.now() }),
+      queda < 0 ? `Ojo: te pasaste ${peso(-queda)} del efectivo` : `Rebajado. Quedan ${peso(queda)}`);
+    f.reset(); f.concepto.focus();
   });
   $('#cu-ef-lista').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-a]'); if (!b) return;
