@@ -588,3 +588,26 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
   .cu-ef-gasto { grid-template-columns: 1fr 1fr; }
   .cu-ef-gasto input, .cu-ef-gasto .b { grid-column: 1 / -1; }
 }
+.cu-bolsas { display: grid; gap: 8px; margin-top: 10px; }
+.cu-bolsa { display: grid; gap: 4px; text-align: left; border: 1px solid var(--linea); border-radius: 12px; background: #fff; padding: 10px 12px; font: inherit; color: var(--texto); cursor: pointer; }
+.cu-bolsa-t small, .cu-bolsa-m small { color: var(--suave); font-weight: 400; font-size: 12px; }
+.cu-bolsa-m { font-weight: 700; font-size: 18px; font-variant-numeric: tabular-nums; }
+.cu-bolsa .barra-prog { margin-top: 2px; }
+.cu-bolsa.rojo .barra-prog span, .cu-bolsa.rojo .cu-bolsa-m { background: none; color: var(--no); }
+.cu-bolsa.rojo .barra-prog span { background: var(--no); }
+.cu-ef-gasto { grid-template-columns: 2fr 1fr 1.7fr auto; }
+.cu-ef-nuevo { grid-template-columns: 1fr 1.4fr 1.4fr auto; }
+.cu-ef-nuevo select, .cu-ef-gasto select { font-size: 16px; padding: 11px 12px; border: 1px solid var(--linea); border-radius: 10px; font-family: inherit; color: var(--texto); min-width: 0; width: 100%; box-sizing: border-box; background: #fff; }
+#dlg-cu-ef select { width: 100%; box-sizing: border-box; font: inherit; padding: 9px 10px; border: 1px solid var(--linea); border-radius: 8px; background: #fff; }
+@media (max-width: 560px) {
+  .cu-ef-gasto { grid-template-columns: 1fr 1fr; grid-template-areas: 'concepto concepto' 'monto bolsa' 'boton boton'; }
+  .cu-ef-gasto input[name="concepto"] { grid-area: concepto; }
+  .cu-ef-gasto input[name="monto"] { grid-area: monto; }
+  .cu-ef-gasto select { grid-area: bolsa; }
+  .cu-ef-gasto .b { grid-area: boton; }
+  .cu-ef-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'monto persona' 'nota nota' 'boton boton'; }
+  .cu-ef-nuevo input[name="monto"] { grid-area: monto; }
+  .cu-ef-nuevo select { grid-area: persona; }
+  .cu-ef-nuevo input[name="nota"] { grid-area: nota; }
+  .cu-ef-nuevo .b { grid-area: boton; }
+}
