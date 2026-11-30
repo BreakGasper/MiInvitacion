@@ -645,3 +645,22 @@ html:has(dialog[open]), body:has(dialog[open]) { overflow: hidden; }
 dialog { max-height: 90vh; max-height: 90dvh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
 dialog[open] { touch-action: pan-y; }
 dialog::backdrop { touch-action: none; }
+
+/* ============ RECIBOS (fotos de tickets) ============ */
+.rc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px; margin: 8px 0; }
+.rc-foto { display: grid; gap: 4px; padding: 0; border: 1px solid var(--linea); border-radius: 10px; background: #fff; overflow: hidden; cursor: pointer; font: inherit; color: var(--texto); text-align: center; }
+.rc-foto img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; background: #eee; }
+.rc-foto span { font-size: 12px; padding: 0 4px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.rc-btn { cursor: pointer; justify-content: center; flex: 1 1 140px; }
+.rc-visor { display: grid; place-items: center; background: #f1eee9; border-radius: 10px; min-height: 120px; margin-bottom: 10px; }
+.rc-visor img { max-width: 100%; max-height: 62vh; display: block; border-radius: 6px; }
+#dlg-recibo { width: min(96vw, 560px); }
+#dlg-recibo input { width: 100%; box-sizing: border-box; }
+#dlg-recibo .dlg-botones { flex-wrap: wrap; }
+#dlg-recibo .dlg-botones a { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 560px) {
+  #dlg-recibo .dlg-botones { display: grid; grid-template-columns: 1fr 1fr; }
+  #dlg-recibo .dlg-botones .b { justify-content: center; }
+  #dlg-recibo .dlg-botones #rc-cerrar { grid-column: 1 / -1; }
+}
