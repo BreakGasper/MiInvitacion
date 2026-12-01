@@ -3,18 +3,20 @@
    proveedores/{id}  { nombre, total, padrino, presupuesto, consigue, descripcion, orden }
    pagos/{id}        { proveedor, monto, fecha, nota }   → lo que ya se le pagó al proveedor
    aportes/{id}      { proveedor, monto, fecha, nota }   → lo que el padrino ya nos dio
-   cotizaciones/{id} { proveedor, opcion, precio, piezas, cantidad, elegida } */
+   cotizaciones/{id} { proveedor, opcion, precio, piezas, cantidad, elegida }
+   recibos/{id}      { proveedor, thumb (miniatura jpeg), nota, fecha, creado }   → fotos de tickets y recibos
+   recibosImg/{id}   "data:image/jpeg;base64,…"   → foto completa (se baja solo al abrirla) */
 import {
-  ref, onValue, set, update, push, remove, serverTimestamp,
+  ref, onValue, set, update, push, remove, get, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-const NODOS = ['proveedores', 'pagos', 'aportes', 'cotizaciones'];
+const NODOS = ['proveedores', 'pagos', 'aportes', 'cotizaciones', 'recibos'];
 const CONSIGUE = { novios: 'Novios', ellos: 'Padrino' };
 
 export function iniciarGastos({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
   const st = {
-    proveedores: {}, pagos: {}, aportes: {}, cotizaciones: {},
+    proveedores: {}, pagos: {}, aportes: {}, cotizaciones: {}, recibos: {},
     q: '', filtro: 'todos', vista: 'tarjetas', abierto: null, abono: null,
   };
   const subs = [];
@@ -148,6 +150,7 @@ export function iniciarGastos({ db, esc, toast }) {
     : c.sobra > 0 ? `Sobran <b class="verde">${dinero(c.sobra)}</b> de lo que da el padrino.` : 'Lo que da el padrino cubre justo el costo.'}</div>`}
         ${p.descripcion ? `<div class="pase-nota">${esc(p.descripcion)}</div>` : ''}
         ${cot.length ? `<div class="pase-det"><i class="fa-solid fa-scale-balanced"></i> ${cot.length} ${cot.length > 1 ? 'cotizaciones' : 'cotización'}${elegida ? ` · elegida: <b>${esc(elegida[1].opcion)}</b>` : ''}</div>` : ''}
+        ${recibosDe(pid).length ? `<div class="pase-det"><i class="fa-solid fa-receipt"></i> ${recibosDe(pid).length} ${recibosDe(pid).length > 1 ? 'recibos' : 'recibo'} con foto</div>` : ''}
         <div class="pase-btns">
           <button type="button" class="b b-pri" data-abono="pagos" data-id="${esc(pid)}"><i class="fa-solid fa-money-bill-wave"></i> Pagar a proveedor</button>
           <button type="button" class="b b-sec" data-abono="aportes" data-id="${esc(pid)}"><i class="fa-solid fa-hand-holding-dollar"></i> Abono del padrino</button>
@@ -204,6 +207,24 @@ export function iniciarGastos({ db, esc, toast }) {
     pintarDetalle();
     if (!$('#dlg-gasto').open) $('#dlg-gasto').showModal();
     if (!pid) f.nombre.focus();
+  }
+
+  const recibosDe = (pid) => Object.entries(st.recibos).filter(([, r]) => r.proveedor === pid).sort(([, a], [, b]) => (b.creado || 0) - (a.creado || 0));
+  function seccionRecibos(pid) {
+    const rs = recibosDe(pid);
+    return `
+      <section class="det-sec">
+        <h3><i class="fa-solid fa-receipt"></i> Recibos y tickets <small>${rs.length} ${rs.length === 1 ? 'foto' : 'fotos'}</small></h3>
+        ${rs.length ? `<div class="rc-grid">${rs.map(([rid, r]) => `
+          <button type="button" class="rc-foto" data-recibo="${esc(rid)}" aria-label="Ver recibo">
+            <img src="${esc(r.thumb)}" alt="Recibo" loading="lazy">
+            <span>${esc(r.nota || fechaTxt(r.fecha))}</span>
+          </button>`).join('')}</div>` : '<p class="int-vacio">Todavía no hay fotos de recibos.</p>'}
+        <div class="rc-acciones">
+          <label class="b b-pri rc-btn"><i class="fa-solid fa-camera"></i> Tomar foto<input type="file" accept="image/*" capture="environment" data-subir="${esc(pid)}" hidden></label>
+          <label class="b b-sec rc-btn"><i class="fa-solid fa-image"></i> Elegir de la galería<input type="file" accept="image/*" multiple data-subir="${esc(pid)}" hidden></label>
+        </div>
+      </section>`;
   }
 
   function listaMovs(nodo, pid, vacio) {
@@ -267,7 +288,8 @@ export function iniciarGastos({ db, esc, toast }) {
           <button type="submit" class="b b-pri"><i class="fa-solid fa-plus"></i> Cotización</button>
         </form>
         ${cot.length >= 2 ? bloqueReparto(pid, cot) : ''}
-      </section>`;
+      </section>
+      ${seccionRecibos(pid)}`;
   }
 
   /* ---------- repartir un presupuesto entre las cotizaciones (cerveza, refresco…) ---------- */
@@ -442,10 +464,10 @@ export function iniciarGastos({ db, esc, toast }) {
   $('#eliminar-gasto').addEventListener('click', async () => {
     const pid = st.abierto;
     const p = st.proveedores[pid];
-    if (!pid || !confirm(`¿Eliminar "${p.nombre}" con todos sus pagos, abonos y cotizaciones?`)) return;
+    if (!pid || !confirm(`¿Eliminar "${p.nombre}" con todos sus pagos, abonos, cotizaciones y fotos de recibos?`)) return;
     const cambios = { [`proveedores/${pid}`]: null };
-    ['pagos', 'aportes', 'cotizaciones'].forEach((n) => {
-      Object.entries(st[n]).forEach(([mid, m]) => { if (m.proveedor === pid) cambios[`${n}/${mid}`] = null; });
+    ['pagos', 'aportes', 'cotizaciones', 'recibos'].forEach((n) => {
+      Object.entries(st[n]).forEach(([mid, m]) => { if (m.proveedor === pid) { cambios[`${n}/${mid}`] = null; if (n === 'recibos') cambios[`recibosImg/${mid}`] = null; } });
     });
     try {
       await update(ref(db, 'gastos'), cambios);
@@ -453,6 +475,81 @@ export function iniciarGastos({ db, esc, toast }) {
       toast('Proveedor eliminado');
     } catch (err) { toast(`Error: ${err.code || err.message}`); }
   });
+
+  /* ---------- recibos: fotos de tickets por proveedor ---------- */
+  async function comprimir(file, max, q) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, mal) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => mal(new Error('No se pudo leer la foto')); i.src = url; });
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.round(img.naturalWidth * k)); cv.height = Math.max(1, Math.round(img.naturalHeight * k));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      return cv.toDataURL('image/jpeg', q);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  $('#gasto-detalle').addEventListener('change', async (e) => {
+    const inp = e.target.closest('input[data-subir]');
+    if (!inp || !inp.files.length) return;
+    const pid = inp.dataset.subir;
+    const archivos = [...inp.files];
+    inp.value = '';
+    toast(`Subiendo ${archivos.length > 1 ? `${archivos.length} fotos` : 'la foto'}…`);
+    let ok = 0;
+    for (const f of archivos) {
+      try {
+        const thumb = await comprimir(f, 240, 0.7);
+        let img = await comprimir(f, 1600, 0.72);
+        if (img.length > 1400000) img = await comprimir(f, 1200, 0.6); // por si sale muy pesada
+        const id = push(ref(db, 'gastos/recibos')).key;
+        await update(ref(db, 'gastos'), { [`recibos/${id}`]: { proveedor: pid, thumb, nota: '', fecha: hoy(), creado: Date.now() }, [`recibosImg/${id}`]: img });
+        ok++;
+      } catch (err) { toast(`Error: ${err.code || err.message}`); }
+    }
+    if (ok) toast(ok > 1 ? `${ok} fotos guardadas` : 'Foto guardada');
+  });
+
+  // visor de un recibo
+  const dR = document.createElement('dialog');
+  dR.id = 'dlg-recibo';
+  dR.innerHTML = `
+    <h2 id="rc-t">Recibo</h2>
+    <div class="rc-visor"><img id="rc-img" alt="Recibo"><p class="int-vacio" id="rc-cargando">Cargando foto…</p></div>
+    <label>Nota <input id="rc-nota" maxlength="80" placeholder="Ej. Anticipo, Liquidación" autocomplete="off"></label>
+    <div class="dlg-botones">
+      <button type="button" class="b b-sec b-peligro" id="rc-quitar"><i class="fa-solid fa-trash"></i> Quitar</button>
+      <a class="b b-sec" id="rc-descargar" download="recibo.jpg"><i class="fa-solid fa-download"></i> Descargar</a>
+      <button type="button" class="b b-pri" id="rc-cerrar">Cerrar</button>
+    </div>`;
+  document.body.appendChild(dR);
+  let reciboAbierto = null;
+  async function abrirRecibo(rid) {
+    const r = st.recibos[rid]; if (!r) return;
+    reciboAbierto = rid;
+    const prov = st.proveedores[r.proveedor];
+    $('#rc-t', dR).textContent = `${prov?.nombre || 'Recibo'} · ${fechaTxt(r.fecha)}`;
+    $('#rc-nota', dR).value = r.nota || '';
+    const img = $('#rc-img', dR); const cargando = $('#rc-cargando', dR);
+    img.hidden = true; cargando.hidden = false; cargando.textContent = 'Cargando foto…';
+    img.src = r.thumb; $('#rc-descargar', dR).removeAttribute('href');
+    dR.showModal(); document.activeElement?.blur?.();
+    try {
+      const snap = await get(ref(db, `gastos/recibosImg/${rid}`));
+      if (reciboAbierto !== rid) return;
+      const data = snap.val() || r.thumb;
+      img.src = data; img.hidden = false; cargando.hidden = true;
+      const a = $('#rc-descargar', dR); a.href = data; a.download = `recibo-${(prov?.nombre || 'proveedor').replace(/\W+/g, '-')}-${r.fecha || ''}.jpg`;
+    } catch (err) { img.hidden = false; cargando.hidden = true; toast(`Error: ${err.code || err.message}`); }
+  }
+  dR.addEventListener('click', (e) => { if (e.target === dR) dR.close(); });
+  $('#rc-cerrar', dR).addEventListener('click', () => dR.close());
+  $('#rc-nota', dR).addEventListener('change', (e) => { if (reciboAbierto) update(ref(db, `gastos/recibos/${reciboAbierto}`), { nota: e.target.value.trim().slice(0, 80) }).then(() => toast('Nota guardada')).catch((err) => toast(`Error: ${err.code || err.message}`)); });
+  $('#rc-quitar', dR).addEventListener('click', async () => {
+    const rid = reciboAbierto;
+    if (!rid || !confirm('¿Quitar esta foto del recibo? No se puede deshacer.')) return;
+    try { dR.close(); await update(ref(db, 'gastos'), { [`recibos/${rid}`]: null, [`recibosImg/${rid}`]: null }); toast('Foto quitada'); } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  });
+  $('#gasto-detalle').addEventListener('click', (e) => { const b = e.target.closest('[data-recibo]'); if (b) abrirRecibo(b.dataset.recibo); });
 
   // Pagos, abonos y cotizaciones dentro del detalle
   $('#gasto-detalle').addEventListener('submit', async (e) => {
