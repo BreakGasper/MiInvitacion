@@ -2,14 +2,15 @@
    La lista en uso se guarda sola en /gastos/calculadora de Firebase:
    { disponible, nombre, guardadaId, items: { id: { concepto, cantidad, precio, incluir, orden } } }
    y las cotizaciones guardadas con nombre en /gastos/guardadas/{id}:
-   { nombre, disponible, items, total, fecha } */
+   { nombre, categoria?, disponible, items, total, fecha } */
 import {
   ref, onValue, set, update, push, remove, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 export function iniciarCalculadora({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
-  const st = { disponible: 0, items: {}, nombre: '', guardadaId: '', guardadas: {}, sel: new Set(), editando: false };
+  const st = { disponible: 0, items: {}, nombre: '', guardadaId: '', guardadas: {}, sel: new Set(), editando: false,
+    q: '', cat: 'todas', orden: 'reciente', vistaG: 'tarjetas', abiertas: new Set() };
   const RUTA = 'gastos/calculadora';
 
   const mx = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
@@ -130,40 +131,115 @@ export function iniciarCalculadora({ db, esc, toast }) {
          ${Object.keys(st.items).length ? '<span class="etq pend">Sin guardar</span>' : ''}`;
   }
 
+  /* ---------- Mis cotizaciones: buscar, filtrar por categoría, ordenar, ver y comparar ---------- */
+  const catDe = (g) => String(g.categoria || '').trim();
+  const fechaG = (g, largo) => (g.fecha ? new Date(g.fecha).toLocaleString('es-MX', largo ? { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' } : { day: 'numeric', month: 'short' }) : '');
+  const totalG = (g) => Number(g.total) || totalDe(g.items);
+  const quitaAcentos = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  const categorias = () => [...new Set(Object.values(st.guardadas).map(catDe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+
+  function filtradas() {
+    const q = quitaAcentos(st.q.trim());
+    const l = Object.entries(st.guardadas).filter(([, g]) => {
+      if (st.cat === '__sin' && catDe(g)) return false;
+      if (st.cat !== 'todas' && st.cat !== '__sin' && catDe(g) !== st.cat) return false;
+      if (!q) return true;
+      return quitaAcentos(`${g.nombre} ${catDe(g)} ${Object.values(g.items || {}).map((x) => x.concepto).join(' ')}`).includes(q);
+    });
+    const por = {
+      reciente: ([, a], [, b]) => (b.fecha || 0) - (a.fecha || 0),
+      antigua: ([, a], [, b]) => (a.fecha || 0) - (b.fecha || 0),
+      nombre: ([, a], [, b]) => String(a.nombre).localeCompare(String(b.nombre), 'es'),
+      mayor: ([, a], [, b]) => totalG(b) - totalG(a),
+      menor: ([, a], [, b]) => totalG(a) - totalG(b),
+    }[st.orden];
+    return l.sort(por);
+  }
+
+  function detalleItems(g) {
+    const it = Object.values(g.items || {}).sort((a, b) => (a.orden || 0) - (b.orden || 0));
+    if (!it.length) return '<p class="int-vacio">Sin cosas en esta cotización.</p>';
+    return `<table class="tabla cz-tabla"><thead><tr><th class="izq">Cosa</th><th>Cant.</th><th>Precio</th><th>Subtotal</th></tr></thead>
+      <tbody>${it.map((x) => `<tr class="${x.incluir === false ? 'fuera' : ''}"><td class="izq">${esc(x.concepto)}</td><td>${esc(x.cantidad)}</td><td>${dinero(x.precio)}</td><td>${dinero(subtotal(x))}</td></tr>`).join('')}</tbody>
+      <tfoot><tr><td class="izq" colspan="3">Total</td><td>${dinero(totalDe(g.items))}</td></tr></tfoot></table>`;
+  }
+
   function pintarGuardadas() {
-    const lista = Object.entries(st.guardadas).sort(([, a], [, b]) => (b.fecha || 0) - (a.fecha || 0));
     st.sel.forEach((gid) => { if (!st.guardadas[gid]) st.sel.delete(gid); });
+    st.abiertas.forEach((gid) => { if (!st.guardadas[gid]) st.abiertas.delete(gid); });
     pintarBarraUnir();
-    $('#calc-guardadas').innerHTML = lista.length ? lista.map(([gid, g]) => {
-      const total = Number(g.total) || totalDe(g.items);
+    const todas = Object.entries(st.guardadas);
+    const cats = categorias();
+    if (st.cat !== 'todas' && st.cat !== '__sin' && !cats.includes(st.cat)) st.cat = 'todas';
+    const sinCat = todas.filter(([, g]) => !catDe(g)).length;
+    $('#calc-cats').innerHTML = todas.length ? `
+      <button type="button" class="chip ${st.cat === 'todas' ? 'activo' : ''}" data-cat="todas">Todas (${todas.length})</button>
+      ${cats.map((c) => `<button type="button" class="chip ${st.cat === c ? 'activo' : ''}" data-cat="${esc(c)}">${esc(c)} (${todas.filter(([, g]) => catDe(g) === c).length})</button>`).join('')}
+      ${cats.length && sinCat ? `<button type="button" class="chip ${st.cat === '__sin' ? 'activo' : ''}" data-cat="__sin">Sin categoría (${sinCat})</button>` : ''}` : '';
+    document.querySelectorAll('#calc-vistas .chip').forEach((c) => c.classList.toggle('activo', c.dataset.vg === st.vistaG));
+
+    const lista = filtradas();
+    const totales = lista.map(([, g]) => totalG(g));
+    $('#calc-g-resumen').textContent = !todas.length ? '' : lista.length
+      ? `${lista.length} ${lista.length === 1 ? 'cotización' : 'cotizaciones'}${lista.length > 1 ? ` · de ${dinero(Math.min(...totales))} a ${dinero(Math.max(...totales))}` : ''}`
+      : 'Ninguna cotización coincide con tu búsqueda.';
+    if (!todas.length) { $('#calc-guardadas').innerHTML = '<p class="int-vacio">Todavía no guardas ninguna cotización.</p>'; return; }
+    if (!lista.length) { $('#calc-guardadas').innerHTML = ''; return; }
+
+    const menor = Infinity; // cada cotización suele ser de cosas distintas: el verde de "más barata" solo se usa al comparar
+    if (st.vistaG === 'tabla') {
+      $('#calc-guardadas').innerHTML = `<div class="tabla-scroll"><table class="tabla cz-lista">
+        <thead><tr><th></th><th class="izq">Cotización</th><th class="izq">Categoría</th><th>Cosas</th><th>Total</th><th>Falta / Sobra</th><th class="izq">Fecha</th><th></th></tr></thead>
+        <tbody>${lista.map(([gid, g]) => {
+    const total = totalG(g); const dif = (Number(g.disponible) || 0) - total; const n = Object.keys(g.items || {}).length;
+    return `<tr class="${st.sel.has(gid) ? 'elegida' : ''} ${gid === st.guardadaId ? 'abierta' : ''}">
+            <td><input type="checkbox" class="int-check" data-sel="${esc(gid)}" ${st.sel.has(gid) ? 'checked' : ''} aria-label="Seleccionar"></td>
+            <td class="izq"><button type="button" class="enlace cz-nom" data-ver-g="${esc(gid)}">${esc(g.nombre)}</button>${gid === st.guardadaId ? ' <span class="etq env">Abierta</span>' : ''}</td>
+            <td class="izq">${catDe(g) ? `<span class="etq admin">${esc(catDe(g))}</span>` : ''}</td>
+            <td>${n}</td><td class="${total === menor ? 'verde' : ''}"><b>${dinero(total)}</b></td>
+            <td class="${dif < 0 ? 'rojo' : 'verde'}">${dif < 0 ? 'Falta' : 'Sobra'} ${dinero(Math.abs(dif))}</td>
+            <td class="izq">${esc(fechaG(g))}</td>
+            <td class="cz-acc"><button type="button" class="b b-pri" data-abrir="${esc(gid)}">Abrir</button>
+              <button type="button" class="b b-sec b-ico" data-organizar="${esc(gid)}" aria-label="Nombre y categoría"><i class="fa-solid fa-tag"></i></button>
+              <button type="button" class="b b-sec b-ico" data-borrar-g="${esc(gid)}" aria-label="Borrar"><i class="fa-solid fa-trash"></i></button></td>
+          </tr>${st.abiertas.has(gid) ? `<tr class="cz-det"><td></td><td colspan="7">${detalleItems(g)}</td></tr>` : ''}`;
+  }).join('')}</tbody></table></div>`;
+      return;
+    }
+    $('#calc-guardadas').innerHTML = lista.map(([gid, g]) => {
+      const total = totalG(g);
       const dif = (Number(g.disponible) || 0) - total;
       const n = Object.keys(g.items || {}).length;
-      const fecha = g.fecha ? new Date(g.fecha).toLocaleString('es-MX', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+      const abierta = st.abiertas.has(gid);
       return `
-        <div class="pase guardada ${gid === st.guardadaId ? 'abierta' : ''} ${st.sel.has(gid) ? 'elegida' : ''}">
-          <div class="g-cab">
-            <input type="checkbox" class="int-check" data-sel="${esc(gid)}" ${st.sel.has(gid) ? 'checked' : ''} aria-label="Seleccionar para unir">
-            <div>
-            <div class="pase-nombre">${esc(g.nombre)} ${gid === st.guardadaId ? '<span class="etq env">Abierta</span>' : ''}</div>
-            <div class="pase-meta"><span>${n} ${n === 1 ? 'cosa' : 'cosas'}</span><span>Efectivo ${dinero(g.disponible)}</span><span>${fecha}</span></div>
-            </div>
+        <article class="cz ${gid === st.guardadaId ? 'abierta' : ''} ${st.sel.has(gid) ? 'elegida' : ''}">
+          <div class="cz-cab">
+            <input type="checkbox" class="int-check" data-sel="${esc(gid)}" ${st.sel.has(gid) ? 'checked' : ''} aria-label="Seleccionar para unir o comparar">
+            <button type="button" class="cz-titulo" data-ver-g="${esc(gid)}" aria-expanded="${abierta}">
+              <span class="cz-nombre">${esc(g.nombre)}</span>
+              <span class="cz-meta">${catDe(g) ? `<span class="etq admin">${esc(catDe(g))}</span>` : ''}${gid === st.guardadaId ? '<span class="etq env">Abierta</span>' : ''}<span>${n} ${n === 1 ? 'cosa' : 'cosas'}</span><span>${esc(fechaG(g, true))}</span></span>
+            </button>
+            <div class="cz-total"><b class="${total === menor ? 'verde' : ''}">${dinero(total)}</b>
+              <small class="${dif < 0 ? 'rojo' : 'verde'}">${dif < 0 ? 'Falta' : 'Sobra'} ${dinero(Math.abs(dif))}</small></div>
           </div>
-          <div class="gasto-total">${dinero(total)}
-            <div class="${dif < 0 ? 'rojo' : 'verde'} g-dif">${dif < 0 ? 'Falta' : 'Sobra'} ${dinero(Math.abs(dif))}</div></div>
-          <div class="pase-btns">
+          ${abierta ? `<div class="cz-cuerpo">${detalleItems(g)}</div>` : ''}
+          <div class="cz-btns">
+            <button type="button" class="b b-sec" data-ver-g="${esc(gid)}"><i class="fa-solid fa-${abierta ? 'chevron-up' : 'eye'}"></i> ${abierta ? 'Ocultar' : 'Ver cosas'}</button>
             <button type="button" class="b b-pri" data-abrir="${esc(gid)}"><i class="fa-solid fa-folder-open"></i> Abrir</button>
-            <button type="button" class="b b-sec" data-borrar-g="${esc(gid)}"><i class="fa-solid fa-trash"></i> Borrar</button>
+            <button type="button" class="b b-sec b-ico" data-organizar="${esc(gid)}" title="Nombre y categoría" aria-label="Nombre y categoría"><i class="fa-solid fa-tag"></i></button>
+            <button type="button" class="b b-sec b-ico" data-borrar-g="${esc(gid)}" title="Borrar" aria-label="Borrar"><i class="fa-solid fa-trash"></i></button>
           </div>
-        </div>`;
-    }).join('') : '<p class="int-vacio">Todavía no guardas ninguna cotización.</p>';
+        </article>`;
+    }).join('');
   }
 
   function pintarBarraUnir() {
     const n = st.sel.size;
     const total = [...st.sel].reduce((s, gid) => s + totalDe(st.guardadas[gid]?.items), 0);
     $('#calc-unir').disabled = n < 2;
+    $('#calc-comparar').disabled = n < 2;
     $('#calc-unir-txt').textContent = n < 2
-      ? 'Marca 2 o más cotizaciones para unirlas'
+      ? 'Marca 2 o más cotizaciones para compararlas o unirlas'
       : `${n} seleccionadas · total ${dinero(total)}`;
   }
 
@@ -261,10 +337,11 @@ export function iniciarCalculadora({ db, esc, toast }) {
   $('#calc-guardar').addEventListener('click', async () => {
     if (!Object.keys(st.items).length) { toast('Agrega al menos una cosa antes de guardar'); return; }
     const g = guardadaActual();
-    const nombre = (prompt('Nombre de la cotización (ej. "Refrescos Costco"):', g?.nombre || st.nombre || '') || '').trim().slice(0, 80);
-    if (!nombre) return;
+    const d = await pedirDatos({ titulo: g ? 'Guardar cotización' : 'Guardar cotización nueva', nombre: g?.nombre || st.nombre || '', categoria: g ? catDe(g) : '' });
+    if (!d) return;
+    const { nombre } = d;
     const datos = {
-      nombre, disponible: st.disponible, items: structuredClone(st.items), total: totalDe(st.items), fecha: serverTimestamp(),
+      nombre, categoria: d.categoria || null, disponible: st.disponible, items: structuredClone(st.items), total: totalDe(st.items), fecha: serverTimestamp(),
     };
     try {
       // Mismo nombre que la abierta = se actualiza; nombre distinto = se guarda como otra cotización
@@ -309,7 +386,7 @@ export function iniciarCalculadora({ db, esc, toast }) {
     const c = e.target.closest('[data-sel]');
     if (!c) return;
     if (c.checked) st.sel.add(c.dataset.sel); else st.sel.delete(c.dataset.sel);
-    c.closest('.guardada').classList.toggle('elegida', c.checked);
+    c.closest('.cz, tr')?.classList.toggle('elegida', c.checked);
     pintarBarraUnir();
   });
 
@@ -329,6 +406,88 @@ export function iniciarCalculadora({ db, esc, toast }) {
       toast(`Uniste ${ids.length} cotizaciones. Revisa la lista y presiona "Guardar cotización".`);
     } catch (err) { toast(`Error: ${err.code || err.message}`); }
   });
+
+  /* ---- organizar: buscar, categorías, orden, vista, ver cosas, comparar ---- */
+  $('#calc-buscar').addEventListener('input', (e) => { st.q = e.target.value; pintarGuardadas(); });
+  $('#calc-orden').addEventListener('change', (e) => { st.orden = e.target.value; pintarGuardadas(); });
+  $('#calc-cats').addEventListener('click', (e) => { const b = e.target.closest('[data-cat]'); if (b) { st.cat = b.dataset.cat; pintarGuardadas(); } });
+  $('#calc-vistas').addEventListener('click', (e) => { const b = e.target.closest('[data-vg]'); if (b) { st.vistaG = b.dataset.vg; pintarGuardadas(); } });
+  $('#calc-guardadas').addEventListener('click', (e) => {
+    const v = e.target.closest('[data-ver-g]');
+    if (v) { const gid = v.dataset.verG; if (st.abiertas.has(gid)) st.abiertas.delete(gid); else st.abiertas.add(gid); pintarGuardadas(); return; }
+    const o = e.target.closest('[data-organizar]');
+    if (o) organizar(o.dataset.organizar);
+  });
+
+  // Diálogo para poner nombre y categoría (al guardar y al organizar)
+  const dN = document.createElement('dialog');
+  dN.id = 'dlg-cot-datos';
+  dN.innerHTML = `<form><h2 id="cd-t">Cotización</h2>
+    <label>Nombre <input name="nombre" maxlength="80" required autocomplete="off" placeholder="Ej. Refrescos Costco"></label>
+    <label>Categoría <input name="categoria" maxlength="30" list="cd-cats" autocomplete="off" placeholder="Ej. Bebidas, Comida, Decoración…"></label>
+    <datalist id="cd-cats"></datalist>
+    <p class="ayuda">La categoría sirve para agrupar tus cotizaciones y filtrarlas. Puedes escribir una nueva o elegir una que ya usaste.</p>
+    <div class="dlg-botones"><button type="button" class="b b-sec" data-d="cancelar">Cancelar</button><button type="submit" class="b b-pri">Guardar</button></div></form>`;
+  document.body.appendChild(dN);
+  const fN = dN.querySelector('form');
+  let resolverN = null;
+  const pedirDatos = ({ titulo, nombre, categoria }) => new Promise((ok) => {
+    resolverN = ok;
+    $('#cd-t', dN).textContent = titulo;
+    fN.nombre.value = nombre || ''; fN.categoria.value = categoria || '';
+    const sug = [...new Set([...categorias(), 'Bebidas', 'Comida', 'Decoración', 'Música', 'Fotografía', 'Otros'])];
+    $('#cd-cats', dN).innerHTML = sug.map((c) => `<option value="${esc(c)}">`).join('');
+    dN.showModal(); fN.nombre.focus();
+  });
+  const cerrarN = (v) => { const r = resolverN; resolverN = null; if (dN.open) dN.close(); if (r) r(v); };
+  dN.addEventListener('close', () => { if (resolverN) cerrarN(null); });
+  dN.querySelector('[data-d="cancelar"]').addEventListener('click', () => cerrarN(null));
+  fN.addEventListener('submit', (e) => { e.preventDefault(); const nombre = fN.nombre.value.trim().slice(0, 80); if (!nombre) return; cerrarN({ nombre, categoria: fN.categoria.value.trim().slice(0, 30) }); });
+
+  async function organizar(gid) {
+    const g = st.guardadas[gid]; if (!g) return;
+    const d = await pedirDatos({ titulo: 'Nombre y categoría', nombre: g.nombre, categoria: catDe(g) });
+    if (!d) return;
+    try {
+      await update(ref(db, `gastos/guardadas/${gid}`), { nombre: d.nombre, categoria: d.categoria || null });
+      if (gid === st.guardadaId) { st.nombre = d.nombre; await update(ref(db, RUTA), { nombre: d.nombre }); }
+      toast('Guardado');
+    } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  }
+
+  // Comparar: una columna por cotización y un renglón por cosa; el precio más bajo de cada cosa va en verde
+  const dC = document.createElement('dialog');
+  dC.id = 'dlg-cot-comparar';
+  dC.innerHTML = '<h2>Comparar cotizaciones</h2><div id="cc-tabla" class="tabla-scroll"></div><p class="ayuda" id="cc-ayuda"></p><div class="dlg-botones"><button type="button" class="b b-pri" data-d="cerrar">Cerrar</button></div>';
+  document.body.appendChild(dC);
+  dC.addEventListener('click', (e) => { if (e.target === dC || e.target.closest('[data-d="cerrar"]')) dC.close(); });
+  $('#calc-comparar').addEventListener('click', () => {
+    const ids = filtradasTodas().map(([gid]) => gid).filter((gid) => st.sel.has(gid));
+    if (ids.length < 2) return;
+    const gs = ids.map((gid) => st.guardadas[gid]);
+    const clave = (x) => quitaAcentos(String(x.concepto || '').trim());
+    const filas = new Map();
+    gs.forEach((g, i) => Object.values(g.items || {}).forEach((x) => {
+      const k = clave(x);
+      if (!filas.has(k)) filas.set(k, { nombre: x.concepto, celdas: new Array(gs.length).fill(null) });
+      const f = filas.get(k);
+      const prev = f.celdas[i];
+      f.celdas[i] = prev ? { cantidad: prev.cantidad + (Number(x.cantidad) || 0), precio: Number(x.precio) || prev.precio, sub: prev.sub + subtotal(x), fuera: prev.fuera && x.incluir === false } : { cantidad: Number(x.cantidad) || 0, precio: Number(x.precio) || 0, sub: subtotal(x), fuera: x.incluir === false };
+    }));
+    const totales = gs.map((g) => totalDe(g.items));
+    const mejorT = Math.min(...totales);
+    const filasTxt = [...filas.values()].sort((a, b) => (b.celdas.filter(Boolean).length - a.celdas.filter(Boolean).length) || String(a.nombre).localeCompare(String(b.nombre), 'es')).map((f) => {
+      const precios = f.celdas.filter((c) => c && c.precio > 0).map((c) => c.precio);
+      const mejor = precios.length > 1 ? Math.min(...precios) : null;
+      return `<tr><td class="izq"><b>${esc(f.nombre)}</b></td>${f.celdas.map((c) => (c ? `<td class="${c.fuera ? 'fuera' : ''} ${mejor !== null && c.precio === mejor ? 'mejor' : ''}">${dinero(c.precio)} <small>× ${esc(c.cantidad)}</small><br><b>${dinero(c.sub)}</b></td>` : '<td class="sin">—</td>')).join('')}</tr>`;
+    }).join('');
+    $('#cc-tabla', dC).innerHTML = `<table class="tabla cc"><thead><tr><th class="izq">Cosa</th>${gs.map((g) => `<th>${esc(g.nombre)}${catDe(g) ? `<br><small>${esc(catDe(g))}</small>` : ''}</th>`).join('')}</tr></thead>
+      <tbody>${filasTxt}</tbody>
+      <tfoot><tr><td class="izq">Total</td>${totales.map((t) => `<td class="${t === mejorT ? 'mejor' : ''}">${dinero(t)}</td>`).join('')}</tr></tfoot></table>`;
+    $('#cc-ayuda', dC).textContent = 'En verde, el precio por pieza más bajo de cada cosa y el total más bajo. Las cosas que no están en una cotización salen con guion.';
+    dC.showModal(); document.activeElement?.blur?.();
+  });
+  const filtradasTodas = () => Object.entries(st.guardadas).sort(([, a], [, b]) => (b.fecha || 0) - (a.fecha || 0));
 
   $('#calc-guardadas').addEventListener('click', async (e) => {
     const abrir = e.target.closest('[data-abrir]');

@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=39">
+  <link rel="stylesheet" href="css/panel.css?v=40">
 </head>
 <body>
   <header class="barra">
@@ -252,14 +252,36 @@
         </form>
         <div class="calc-total" id="calc-total"></div>
       </section>
-      <section class="caja">
-        <h2 class="caja-t">Cotizaciones guardadas</h2>
-        <p class="ayuda">Ábrela para verla o seguir editándola. Al guardar con el mismo nombre se actualiza; con otro nombre se guarda como una nueva.</p>
+      <section class="caja" id="calc-mis">
+        <h2 class="caja-t">Mis cotizaciones</h2>
+        <p class="ayuda">Busca, filtra por categoría y toca <b>Ver cosas</b> para revisar una sin abrirla. Marca 2 o más para <b>compararlas</b> lado a lado o <b>unirlas</b>. Con <i class="fa-solid fa-tag"></i> les pones nombre y categoría.</p>
+        <div class="cz-barra">
+          <div class="buscar">
+            <i class="fa-solid fa-magnifying-glass"></i>
+            <input type="search" id="calc-buscar" placeholder="Buscar cotización o cosa…" aria-label="Buscar cotización">
+          </div>
+          <select id="calc-orden" aria-label="Ordenar">
+            <option value="reciente">Más recientes</option>
+            <option value="antigua">Más antiguas</option>
+            <option value="nombre">Nombre (A-Z)</option>
+            <option value="mayor">Mayor total</option>
+            <option value="menor">Menor total</option>
+          </select>
+          <span class="filtros" id="calc-vistas">
+            <button type="button" class="chip activo" data-vg="tarjetas" aria-label="Tarjetas"><i class="fa-solid fa-table-cells-large"></i></button>
+            <button type="button" class="chip" data-vg="tabla" aria-label="Tabla"><i class="fa-solid fa-table-list"></i></button>
+          </span>
+        </div>
+        <div class="filtros cz-cats" id="calc-cats"></div>
         <div class="unir-barra">
           <span id="calc-unir-txt"></span>
-          <button type="button" class="b b-pri" id="calc-unir" disabled><i class="fa-solid fa-object-group"></i> Unir seleccionadas</button>
+          <span class="cz-unir-btns">
+            <button type="button" class="b b-sec" id="calc-comparar" disabled><i class="fa-solid fa-code-compare"></i> Comparar</button>
+            <button type="button" class="b b-pri" id="calc-unir" disabled><i class="fa-solid fa-object-group"></i> Unir</button>
+          </span>
         </div>
-        <div class="lista" id="calc-guardadas"></div>
+        <p class="conteo" id="calc-g-resumen"></p>
+        <div class="cz-lista" id="calc-guardadas"></div>
       </section>
     </div>
 
@@ -586,6 +608,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=14"></script>
-  <script type="module" src="js/panel.js?v=38"></script>
+  <script type="module" src="js/panel.js?v=39"></script>
 </body>
 </html>
