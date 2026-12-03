@@ -49,7 +49,7 @@ export function iniciarCalculadora({ db, esc, toast }) {
      cada subtotal y el total coincidan con el ticket. */
   const SEMILLAS = {
     'ticket36-20261203': {
-      nombre: 'Bebidas y hielo · Ticket 36 (3 dic)',
+      nombre: 'Ticket Almacen 3 dic',
       categoria: 'Bebidas',
       items: [
         ['Squirt Toronja 2L', 55, 35.56364],
