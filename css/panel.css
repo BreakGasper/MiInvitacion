@@ -721,3 +721,13 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
   .cz-unir-btns { width: 100%; }
   .cz-unir-btns .b { flex: 1; justify-content: center; }
 }
+
+/* ============ CONFIRMAR ASISTENCIA DESDE LA TARJETA ============ */
+.pase-resp { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.b-resp { justify-content: center; background: #fff; border: 2px solid var(--linea); color: var(--texto); font-weight: 600; padding: 10px 8px; }
+.b-resp.si { border-color: #b9dcc4; color: var(--si); }
+.b-resp.no { border-color: #ecc4bf; color: var(--no); }
+.b-resp.si.activo { background: var(--si); border-color: var(--si); color: #fff; }
+.b-resp.no.activo { background: var(--no); border-color: var(--no); color: #fff; }
+#dlg-cuantos input { width: 100%; box-sizing: border-box; }
+@media (min-width: 720px) { .pase-resp { grid-column: 1; grid-template-columns: auto auto; justify-content: start; } }
