@@ -244,6 +244,10 @@ function fila(id) {
       ${r?.fecha ? `<div class="pase-det">Respondió el ${new Date(r.fecha).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}</div>` : ''}
       ${inv.integrantes ? `<div class="pase-det"><b>Integrantes:</b> ${esc(inv.integrantes)}</div>` : ''}
       ${st.notas[id] ? `<div class="pase-nota"><i class="fa-solid fa-triangle-exclamation"></i> ${esc(st.notas[id])}</div>` : ''}
+      ${cancelado(inv) ? '' : `<div class="pase-resp">
+        <button type="button" class="b b-resp si ${t === 'si' ? 'activo' : ''}" data-a="resp-si" data-id="${esc(id)}" aria-pressed="${t === 'si'}"><i class="fa-solid fa-check"></i> Asistirá${t === 'si' && Number(inv.personas) > 1 ? ` (${esc(r?.confirmados)})` : ''}</button>
+        <button type="button" class="b b-resp no ${t === 'no' ? 'activo' : ''}" data-a="resp-no" data-id="${esc(id)}" aria-pressed="${t === 'no'}"><i class="fa-solid fa-xmark"></i> No asistirá</button>
+      </div>`}
       <div class="pase-btns">
         <button type="button" class="b b-wsp" data-a="wsp" data-id="${esc(id)}"><i class="fa-brands fa-whatsapp"></i> Enviar</button>
         <button type="button" class="b b-sec b-ico" data-a="copiar" data-id="${esc(id)}" title="Copiar enlace" aria-label="Copiar enlace"><i class="fa-solid fa-link"></i></button>
@@ -279,6 +283,81 @@ function filaGeneral(id, g) {
     </article>`;
 }
 
+/* ---------- confirmar asistencia desde la tarjeta (el administrador responde por la familia) ---------- */
+async function escribirRespuesta(id, { asistencia, confirmados, asistentes }) {
+  const previa = st.respuestas[id];
+  await set(ref(db, `respuestas/${id}`), {
+    asistencia,
+    confirmados,
+    asistentes: asistentes || '',
+    comentario: previa?.comentario || '',
+    fecha: serverTimestamp(),
+  });
+}
+async function marcarAsistencia(id, quien) {
+  const inv = st.invitados[id];
+  const r = st.respuestas[id];
+  const personas = Math.max(1, Number(inv.personas) || 1);
+  if (quien === 'no') {
+    if (r?.asistencia === 'no') { toast('Ya estaba marcada como que no asistirá'); return; }
+    await escribirRespuesta(id, { asistencia: 'no', confirmados: 0, asistentes: '' });
+    toast(`Marcado: ${inv.nombre} no asistirá`);
+    return;
+  }
+  // Asistirá: la primera vez se confirman todos los lugares con un toque; si ya estaba confirmada, se puede ajustar cuántos van
+  if (r?.asistencia === 'si' && personas > 1) { abrirCuantos(id); return; }
+  if (r?.asistencia === 'si') { toast('Ya estaba confirmada'); return; }
+  await escribirRespuesta(id, { asistencia: 'si', confirmados: personas, asistentes: inv.integrantes || '' });
+  toast(personas > 1 ? `Confirmados ${personas} lugares de ${inv.nombre}. Toca “Asistirá” otra vez para cambiar cuántos van.` : `Confirmado: ${inv.nombre}`);
+}
+
+const dlgCuantos = document.createElement('dialog');
+dlgCuantos.id = 'dlg-cuantos';
+dlgCuantos.innerHTML = `
+  <form method="dialog" id="form-cuantos">
+    <h2 id="cuantos-t">¿Cuántos asistirán?</h2>
+    <label>Personas que asistirán <small id="cuantos-max"></small>
+      <input name="n" type="number" min="1" required inputmode="numeric">
+    </label>
+    <label>Quiénes van (opcional)
+      <input name="quienes" maxlength="500" autocomplete="off" placeholder="Nombres separados por coma">
+    </label>
+    <p class="aviso" id="cuantos-error" role="alert"></p>
+    <div class="dlg-botones">
+      <button type="button" class="b b-sec" id="cuantos-cancelar">Cancelar</button>
+      <button type="submit" class="b b-pri">Guardar</button>
+    </div>
+  </form>`;
+document.body.appendChild(dlgCuantos);
+let cuantosId = null;
+function abrirCuantos(id) {
+  const inv = st.invitados[id]; const r = st.respuestas[id];
+  const personas = Math.max(1, Number(inv.personas) || 1);
+  cuantosId = id;
+  const f = dlgCuantos.querySelector('form');
+  $('#cuantos-t').textContent = inv.nombre;
+  $('#cuantos-max').textContent = `(de ${personas})`;
+  f.n.max = personas; f.n.value = Math.min(personas, Number(r?.confirmados) || personas);
+  f.quienes.value = r?.asistentes || inv.integrantes || '';
+  $('#cuantos-error').textContent = '';
+  dlgCuantos.showModal();
+}
+$('#cuantos-cancelar').addEventListener('click', () => dlgCuantos.close());
+dlgCuantos.addEventListener('click', (e) => { if (e.target === dlgCuantos) dlgCuantos.close(); });
+dlgCuantos.querySelector('form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const f = e.currentTarget; const id = cuantosId;
+  const inv = st.invitados[id]; if (!inv) return;
+  const personas = Math.max(1, Number(inv.personas) || 1);
+  const n = Number(f.n.value);
+  if (!(n >= 1 && n <= personas)) { $('#cuantos-error').textContent = `Pon un número del 1 al ${personas}.`; return; }
+  try {
+    await escribirRespuesta(id, { asistencia: 'si', confirmados: n, asistentes: f.quienes.value.trim() });
+    dlgCuantos.close();
+    toast(`Confirmados ${n} de ${personas}`);
+  } catch (err) { $('#cuantos-error').textContent = `No se pudo guardar (${err.code || err.message}).`; }
+});
+
 /* ---------- acciones de la lista ---------- */
 $('#lista').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-a]');
@@ -294,6 +373,8 @@ $('#lista').addEventListener('click', async (e) => {
       }
       return;
     }
+    if (b.dataset.a === 'resp-si') { await marcarAsistencia(id, 'si'); return; }
+    if (b.dataset.a === 'resp-no') { await marcarAsistencia(id, 'no'); return; }
     if (b.dataset.a === 'wsp') {
       window.open(`https://wa.me/?text=${encodeURIComponent(mensajeWhatsApp(id, inv))}`, '_blank', 'noopener');
       await set(ref(db, `enviados/${id}`), serverTimestamp());
