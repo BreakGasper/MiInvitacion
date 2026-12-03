@@ -560,6 +560,10 @@
   const limite = C.confirmacion.fechaLimite ? partes(C.confirmacion.fechaLimite) : null;
   const limiteTxt = limite ? `${limite.d} de ${limite.mes.toLowerCase()}` : '';
   const vencido = limite ? Date.now() > new Date(`${C.confirmacion.fechaLimite}T23:59:59${C.evento.zonaHoraria || '-06:00'}`) : false;
+  // Confirmaciones cerradas (config.js › confirmacion.cerrada): se esconden los botones y el formulario.
+  // Quien ya respondió sigue viendo su respuesta; el resto de la invitación queda igual.
+  const cerrada = C.confirmacion.cerrada === true;
+  const seccionConfirmar = (ver) => { const sec = $('#confirmar'); if (sec) sec.style.display = ver ? '' : 'none'; };
   const habilitado = (inv) => String(inv.estado || 'Habilitado').toLowerCase() === 'habilitado';
   const plural = (n, s, p) => `${n} ${n == 1 ? s : p}`;
   const listaNombres = (s) => String(s || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -594,6 +598,11 @@
       pintarGeneral();
       return;
     }
+    if (cerrada) {
+      const yaRespondio = !!(inv && habilitado(inv) && inv.respuesta && inv.respuesta.asistencia);
+      seccionConfirmar(yaRespondio);
+      if (!yaRespondio) { box.innerHTML = ''; return; }
+    }
     if (!ID) {
       html = '<p>Para confirmar tu asistencia abre el enlace personal que te enviamos.</p>';
     } else if (!inv) {
@@ -609,7 +618,7 @@
              ${listaNombres(r.asistentes).length ? `<ul class="rsvp-nombres">${listaNombres(r.asistentes).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`
           : `<h3>Nos avisaste que no podrás asistir</h3>
              ${r.comentario ? `<p>“${esc(r.comentario)}”</p>` : ''}`;
-        if (!vencido) html += '<button type="button" class="btn btn-sec" id="rsvp-mod">Modificar confirmación</button>';
+        if (!vencido && !cerrada) html += '<button type="button" class="btn btn-sec" id="rsvp-mod">Modificar confirmación</button>';
       } else if (vencido) {
         html = `<p>La fecha para confirmar terminó el ${esc(limiteTxt)}. Si necesitas ayuda, contáctanos.</p>`;
       } else {
@@ -715,13 +724,17 @@
     const r = leerGeneral();
     const max = Math.max(1, Number(C.general.maxPersonas) || 6);
     let html;
+    if (cerrada) {
+      seccionConfirmar(!!r);
+      if (!r) { box.innerHTML = ''; return; }
+    }
     if (r && !estado.editando) {
       html = r.asistencia === 'si'
         ? `<h3>¡Gracias, ${esc(r.nombre)}!</h3>
            <p>Recibimos tu confirmación para ${plural(r.confirmados, 'persona', 'personas')}.</p>
            ${listaNombres(r.asistentes).length ? `<ul class="rsvp-nombres">${listaNombres(r.asistentes).map((n) => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}`
         : `<h3>Gracias por avisarnos, ${esc(r.nombre)}</h3><p>Te vamos a extrañar.</p>`;
-      if (!vencido) html += '<button type="button" class="btn btn-sec" id="rsvp-otra">Enviar otra respuesta</button>';
+      if (!vencido && !cerrada) html += '<button type="button" class="btn btn-sec" id="rsvp-otra">Enviar otra respuesta</button>';
     } else if (vencido) {
       html = `<p>La fecha para confirmar terminó el ${esc(limiteTxt)}. Si necesitas ayuda, contáctanos.</p>`;
     } else {
@@ -846,6 +859,8 @@
       $('#dock-t').textContent = txt[1];
       $('#dock-s').textContent = txt[2];
       $('#dock-btn-t').textContent = txt[3];
+      $('#dock-btn').hidden = cerrada;
+      if (cerrada && t === 'pendiente') { dock.hidden = true; return; }
       if (!$('#portal')) dock.hidden = false;
       return;
     }
@@ -863,11 +878,13 @@
     $('#dock-t').textContent = txt[1];
     $('#dock-s').textContent = txt[2];
     $('#dock-btn-t').textContent = vencido && tipo === 'pendiente' ? 'Ver' : txt[3];
+    $('#dock-btn').hidden = cerrada;
+    if (cerrada && tipo === 'pendiente') { dock.hidden = true; return; }
     if (!$('#portal')) dock.hidden = false;
   }
 
   $('#dock-btn').addEventListener('click', () => {
-    if (estado.invitado?.respuesta?.asistencia && !vencido) { estado.editando = true; pintarRSVP(); }
+    if (estado.invitado?.respuesta?.asistencia && !vencido && !cerrada) { estado.editando = true; pintarRSVP(); }
     $('#confirmar').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 
