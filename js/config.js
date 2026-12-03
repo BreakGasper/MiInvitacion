@@ -232,7 +232,7 @@ window.INVITACION = {
   confirmacion: {
     titulo: 'Confirmar Asistencia',
     texto: 'Celebrar nuestro amor es\nun sueño hecho realidad y\nnos encantaría contar contigo.',
-    cerrada: true, // true = ya no se puede confirmar: se esconden los botones y el formulario (quien ya respondió ve su respuesta). Para reabrir: false
+    cerrada: true, // true = ya no se puede confirmar: se esconden los botones y el formulario (quien ya respondió ve su respuesta). Las reglas de database.rules.json también rechazan confirmaciones desde el 3 de dic. Para reabrir: false y subir la fecha en las reglas
     fechaLimite: '2026-12-11', // 8 días antes de la boda (la regla de database.rules.json también cierra ese día)
     // URL de Google Apps Script (ver LEEME.md). Vacío = modo prueba.
     // true = cada confirmación llega a Netlify (Forms) y te avisa por correo.
