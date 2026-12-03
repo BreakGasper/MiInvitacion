@@ -22,7 +22,7 @@
       ".write": "auth != null && auth.token.email.endsWith('@boda.example.com') && root.child('admins').child(auth.token.email.replace('@boda.example.com', '')).val() == true",
       "$id": {
         ".read": true,
-        ".write": "root.child('invitados').child($id).exists() && root.child('invitados').child($id).child('estado').val() == 'Habilitado' && now < 1797055199000",
+        ".write": "root.child('invitados').child($id).exists() && root.child('invitados').child($id).child('estado').val() == 'Habilitado' && now < 1796277600000",
         ".validate": "newData.hasChildren(['asistencia', 'confirmados', 'fecha'])",
         "asistencia": {
           ".validate": "newData.val() == 'si' || newData.val() == 'no'"
@@ -55,7 +55,7 @@
       ".read": "auth != null && auth.token.email.endsWith('@boda.example.com') && root.child('admins').child(auth.token.email.replace('@boda.example.com', '')).val() == true",
       ".write": "auth != null && auth.token.email.endsWith('@boda.example.com') && root.child('admins').child(auth.token.email.replace('@boda.example.com', '')).val() == true",
       "$tel": {
-        ".write": "!data.exists() && newData.exists() && now < 1797055199000",
+        ".write": "!data.exists() && newData.exists() && now < 1796277600000",
         ".validate": "$tel.matches(/^[0-9]{10}$/) && newData.hasChildren(['nombre', 'telefono', 'asistencia', 'confirmados', 'asistentes', 'fecha'])",
         "nombre": {
           ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 120"
