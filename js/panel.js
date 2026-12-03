@@ -8,7 +8,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 import { iniciarMesas } from './mesas.js?v=5';
 import { iniciarGastos } from './gastos.js?v=3';
-import { iniciarCalculadora } from './calculadora.js?v=8';
+import { iniciarCalculadora } from './calculadora.js?v=9';
 import { iniciarFotos } from './fotos.js?v=1';
 import { iniciarPendientes } from './pendientes.js?v=2';
 import { iniciarItinerario } from './itinerario.js?v=6';

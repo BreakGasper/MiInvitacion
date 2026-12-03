@@ -43,6 +43,47 @@ export function iniciarCalculadora({ db, esc, toast }) {
     pintarEstado();
   });
 
+  /* ---------- cotizaciones que se cargan solas una vez ----------
+     Cada una se crea en "Mis cotizaciones" la primera vez que se abre el panel y queda marcada en
+     /gastos/semillas/{clave}, así que no se repite aunque la borres. Precios con 5 decimales para que
+     cada subtotal y el total coincidan con el ticket. */
+  const SEMILLAS = {
+    'ticket36-20261203': {
+      nombre: 'Bebidas y hielo · Ticket 36 (3 dic)',
+      categoria: 'Bebidas',
+      items: [
+        ['Squirt Toronja 2L', 55, 35.56364],
+        ['Coca Cola de 2 Lts', 55, 42.50909],
+        ['Agua Mineral Peñafiel 2L', 25, 31.24],
+        ['Modelo Especial Bote 355 ML', 144, 17.91667],
+        ['Barrilito 355 ml', 264, 12.2917],
+        ['Corona Light 355 ML', 168, 15.83327],
+        ['Bolsa de Hielo Grande', 40, 33],
+        ['Hielo Barra de 1/4', 6, 53],
+      ],
+    },
+  };
+  const sembrando = new Set();
+  onValue(ref(db, 'gastos/semillas'), (snap) => {
+    const hechas = snap.val() || {};
+    Object.entries(SEMILLAS).forEach(async ([clave, sm]) => {
+      if (hechas[clave] || sembrando.has(clave)) return;
+      sembrando.add(clave);
+      try {
+        const items = {};
+        sm.items.forEach(([concepto, cantidad, precio], i) => {
+          items[push(ref(db, `${RUTA}/items`)).key] = { concepto, cantidad, precio, incluir: true, orden: i + 1 };
+        });
+        const nueva = push(ref(db, 'gastos/guardadas'));
+        await update(ref(db, 'gastos'), {
+          [`guardadas/${nueva.key}`]: { nombre: sm.nombre, categoria: sm.categoria || null, disponible: 0, items, total: totalDe(items), fecha: serverTimestamp() },
+          [`semillas/${clave}`]: true,
+        });
+        toast(`Se agregó la cotización "${sm.nombre}"`);
+      } catch (err) { sembrando.delete(clave); toast(`Error: ${err.code || err.message}`); }
+    });
+  });
+
   // Guardado con pausa para no escribir en cada tecla
   function guardarLuego(clave, fn) {
     clearTimeout(pendientes[clave]);
