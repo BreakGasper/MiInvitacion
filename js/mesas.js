@@ -8,8 +8,8 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const TIPOS = {
-  rect: { nombre: 'Rectangular', plural: 'Rectangulares', cap: 12 },
-  cuad: { nombre: 'Cuadrada', plural: 'Cuadradas', cap: 12 },
+  rect: { nombre: 'Rectangular', plural: 'Rectangulares', cap: 10 },
+  cuad: { nombre: 'Cuadrada', plural: 'Cuadradas', cap: 10 },
   red: { nombre: 'Redonda', plural: 'Redondas', cap: 10 },
 };
 
@@ -27,9 +27,31 @@ export function iniciarMesas({ db, esc, toast }) {
     subs.push(onValue(ref(db, ruta), (snap) => {
       st[clave] = snap.val() || {};
       cargados.add(clave);
-      if (cargados.size === 3) { pintar(); sincronizar(); if (st.sub === 'asignar') pintarAsignar(); }
+      if (cargados.size === 3) { pintar(); ajustarCapacidades(); sincronizar(); if (st.sub === 'asignar') pintarAsignar(); }
     }));
   });
+
+  // Ajuste único: todas las mesas rectangulares y cuadradas pasan a 10 personas (las redondas ya son de 10).
+  // Queda marcado en /salon/migraciones/capacidad10 para no volver a cambiar lo que ajustes a mano después.
+  let migracion = null; // null = aún no se sabe; true/false = ya se hizo o no
+  let migrando = false;
+  subs.push(onValue(ref(db, 'salon/migraciones/capacidad10'), (snap) => { migracion = !!snap.val(); ajustarCapacidades(); }));
+  async function ajustarCapacidades() {
+    if (migrando || migracion !== false || cargados.size < 3) return;
+    const cambios = { 'salon/migraciones/capacidad10': true };
+    let ajustadas = 0;
+    Object.entries(st.mesas).forEach(([mid, m]) => {
+      if ((m.tipo === 'rect' || m.tipo === 'cuad') && Number(m.capacidad) !== 10) { cambios[`mesas/${mid}/capacidad`] = 10; ajustadas++; }
+    });
+    migrando = true;
+    try {
+      await update(ref(db), cambios);
+      if (ajustadas) {
+        const pasadas = Object.entries(st.mesas).filter(([mid]) => invitadosDe(mid).length > 10).length;
+        toast(`${ajustadas} mesas rectangulares y cuadradas ahora son de 10 personas${pasadas ? `. ${pasadas} tienen más de 10 y salen marcadas: reacomódalas` : ''}`);
+      }
+    } catch (err) { migracion = null; toast(`Error: ${err.code || err.message}`); } finally { migrando = false; }
+  }
 
   // Familias y sus respuestas (para la pestaña "Asignar por familias")
   ['invitados', 'respuestas'].forEach((n) => {
