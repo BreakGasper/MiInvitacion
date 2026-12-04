@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=43">
+  <link rel="stylesheet" href="css/panel.css?v=44">
 </head>
 <body>
   <header class="barra">
@@ -429,16 +429,19 @@
                 <button type="button" class="b b-sec b-peligro" id="as-vaciar"><i class="fa-solid fa-broom"></i> Vaciar mesas</button>
               </span>
             </div>
-            <p class="ayuda">Toca el nombre de una familia para elegirla completa, o toca a una persona. Después toca la mesa. Quien ya tiene mesa aparece apagado con su número.</p>
+            <p class="ayuda">Aquí salen solo las familias del menú Familias con estatus Asistirán, y se actualizan solas cuando agregas o cambias integrantes. Toca el nombre de una familia para elegirla completa, o a una persona; después toca la mesa. Quien ya tiene mesa aparece apagado con su número.</p>
             <div class="herramientas-mesas">
               <div class="buscar">
                 <i class="fa-solid fa-magnifying-glass"></i>
                 <input type="search" id="as-buscar" placeholder="Buscar familia o persona…" aria-label="Buscar familia o persona">
               </div>
               <label class="check"><input type="checkbox" id="as-sin"> Solo sin mesa</label>
-              <label class="check"><input type="checkbox" id="as-no"> Mostrar a quienes no asistirán</label>
             </div>
             <p class="conteo" id="as-resumen"></p>
+            <div class="as-extra" id="as-extra" hidden>
+              <span id="as-extra-t"></span>
+              <button type="button" class="b b-sec b-peligro" id="as-extra-b"><i class="fa-solid fa-user-minus"></i> Quitarlas</button>
+            </div>
             <div class="as-familias" id="as-familias"></div>
           </section>
           <section class="caja as-col" id="as-mesas-caja">
@@ -651,6 +654,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=14"></script>
-  <script type="module" src="js/panel.js?v=43"></script>
+  <script type="module" src="js/panel.js?v=44"></script>
 </body>
 </html>

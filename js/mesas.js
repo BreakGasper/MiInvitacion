@@ -1,7 +1,7 @@
 /* Panel › Mesas: plano del salón, mesas y acomodo de invitados.
    Datos independientes de las invitaciones: /mesas, /acomodo y /salon en Firebase.
    /acomodo/{id}  { nombre, mesa, orden, fam? }   fam = id de la familia (/invitados) a la que pertenece la persona.
-   Pestaña "Asignar por familias": lista de familias con sus personas, se eligen (familia completa o personas sueltas)
+   Pestaña "Asignar por familias": solo las familias del menú Familias con estatus Asistirán, con sus personas; se eligen (familia completa o personas sueltas)
    y se tocan sobre una mesa; quien ya tiene mesa queda deshabilitado. */
 import {
   ref, onValue, set, update, push,
@@ -17,7 +17,7 @@ export function iniciarMesas({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
   const st = {
     mesas: {}, acomodo: {}, elementos: {}, mover: false, q: '', soloSinMesa: false, abierta: null, elem: null,
-    invitados: {}, respuestas: {}, sub: 'plano', sel: new Set(), qf: '', soloSinMesaF: false, verNo: false,
+    invitados: {}, respuestas: {}, sub: 'plano', sel: new Set(), qf: '', soloSinMesaF: false,
   };
   const subs = [];
   const cargados = new Set();
@@ -373,29 +373,46 @@ export function iniciarMesas({ db, esc, toast }) {
   const mesaValida = (g) => !!(g.mesa && st.mesas[g.mesa]);
 
   // Vincula cada persona de las familias con su lugar en /acomodo (y crea las que falten) para poder asignarlas
-  let sincronizando = false;
+  // Solo cuentan las familias del menú Familias con estatus "Asistirán" (que ya confirmaron que sí)
+  const asistira = (iid, inv) => habilitada(inv) && st.respuestas[iid]?.asistencia === 'si';
+  const familiasAsisten = () => Object.entries(st.invitados).filter(([iid, inv]) => asistira(iid, inv));
+
+  let sincronizando = false; let sincOtraVez = false;
   const PALABRAS_COMUNES = new Set(['hijo', 'hija', 'esposo', 'esposa', 'prima', 'primo', 'tia', 'tio', 'familia', 'del', 'los', 'las', 'sobrina', 'sobrino', 'nino', 'nina']);
   const fichas = (t) => new Set(norm(t).split(' ').filter((x) => x.length >= 3 && !PALABRAS_COMUNES.has(x)));
+  // Mantiene /acomodo al día con las familias: agrega a quien se sume a una familia que asistirá, cambia el nombre
+  // de quien se renombre y quita a quien se saque de su familia. Respeta las mesas que ya estaban asignadas.
   async function sincronizar() {
-    if (sincronizando || st.sub !== 'asignar' || cargados.size < 3 || !Object.keys(st.invitados).length) return; // solo al trabajar en "Asignar por familias"
+    if (st.sub !== 'asignar' || cargados.size < 3 || !Object.keys(st.invitados).length) return; // solo al trabajar en "Asignar por familias"
+    if (sincronizando) { sincOtraVez = true; return; }
     const cambios = {};
     const reclamados = new Set(Object.entries(st.acomodo).filter(([, g]) => g.fam).map(([gid]) => gid));
     const ligada = {}; // "familia|nombre del integrante" -> id en /acomodo
     Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam) { ligada[`${g.fam}|${norm(g.nombre)}`] = gid; if (g.miembro) ligada[`${g.fam}|${norm(g.miembro)}`] = gid; } });
-    const familiasH = Object.entries(st.invitados).filter(([, inv]) => habilitada(inv));
     const mesasDeFam = {}; // mesas donde ya hay gente de cada familia
     const anotarMesa = (iid, g) => { if (mesaValida(g)) (mesasDeFam[iid] = mesasDeFam[iid] || new Set()).add(g.mesa); };
     Object.values(st.acomodo).forEach((g) => { if (g.fam) anotarMesa(g.fam, g); });
-    let nuevos = 0;
+    let nuevos = 0; let renombrados = 0; let quitados = 0;
     const pendientes = []; // integrantes que aún no tienen lugar en /acomodo
-    familiasH.forEach(([iid, inv]) => {
-      miembrosDe(inv).forEach((nombre) => {
+    familiasAsisten().forEach(([iid, inv]) => {
+      const nombres = miembrosDe(inv);
+      const claves = new Set(nombres.map(norm));
+      const faltan = [];
+      nombres.forEach((nombre) => {
         if (ligada[`${iid}|${norm(nombre)}`]) return;
-        // ¿ya estaba en la lista de mesas (sin familia) con el mismo nombre? se vincula en vez de duplicar
+        // ¿ya estaba en la lista de mesas (sin familia) con el mismo nombre? se vincula en vez de duplicar y conserva su mesa
         const libre = Object.entries(st.acomodo).find(([gid, g]) => !g.fam && !reclamados.has(gid) && norm(g.nombre) === norm(nombre));
         if (libre) { reclamados.add(libre[0]); cambios[`acomodo/${libre[0]}/fam`] = iid; ligada[`${iid}|${norm(nombre)}`] = libre[0]; anotarMesa(iid, libre[1]); return; }
-        pendientes.push([iid, inv, nombre]);
+        faltan.push(nombre);
       });
+      // Personas de esta familia que ya no están en su lista de integrantes
+      const sobran = Object.entries(st.acomodo).filter(([, g]) => g.fam === iid && !claves.has(norm(g.nombre)) && !(g.miembro && claves.has(norm(g.miembro))));
+      if (sobran.length === 1 && faltan.length === 1) { // un solo cambio de nombre: se conserva su mesa
+        cambios[`acomodo/${sobran[0][0]}/nombre`] = faltan[0]; cambios[`acomodo/${sobran[0][0]}/miembro`] = null; renombrados++;
+        return;
+      }
+      sobran.forEach(([gid]) => { cambios[`acomodo/${gid}`] = null; quitados++; });
+      faltan.forEach((nombre) => pendientes.push([iid, inv, nombre]));
     });
     // Nombres distintos pero casi seguro la misma persona (mismo apellido o nombre, sentada en una mesa de su familia y único candidato)
     pendientes.slice().forEach((pe) => {
@@ -410,28 +427,41 @@ export function iniciarMesas({ db, esc, toast }) {
       }
     });
     pendientes.forEach(([iid, , nombre]) => { cambios[`acomodo/${push(ref(db, 'acomodo')).key}`] = { nombre, mesa: '', orden: 0, fam: iid }; nuevos++; });
-    if (!Object.keys(cambios).length) return;
-    sincronizando = true;
-    try {
-      await update(ref(db), cambios);
-      if (nuevos) toast(`Se cargaron ${nuevos} personas de las familias`);
-    } catch (err) { toast(`Error: ${err.code || err.message}`); } finally { sincronizando = false; }
+    if (Object.keys(cambios).length) {
+      sincronizando = true;
+      try {
+        await update(ref(db), cambios);
+        if (nuevos || renombrados || quitados) toast(`Familias al día${nuevos ? `: +${nuevos}` : ''}${renombrados ? ` · ${renombrados} renombrados` : ''}${quitados ? ` · ${quitados} quitados` : ''}`);
+      } catch (err) { toast(`Error: ${err.code || err.message}`); } finally { sincronizando = false; }
+    }
+    if (sincOtraVez) { sincOtraVez = false; sincronizar(); }
   }
 
-  // Familias con sus personas y su estado de mesa
+  // Personas de /acomodo que no pertenecen a ninguna familia con estatus "Asistirán" (sobran para esta pantalla)
+  function personasAjenas() {
+    const validas = new Set();
+    familiasAsisten().forEach(([iid, inv]) => {
+      const claves = new Set(miembrosDe(inv).map(norm));
+      Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam === iid && (claves.has(norm(g.nombre)) || (g.miembro && claves.has(norm(g.miembro))))) validas.add(gid); });
+    });
+    return Object.entries(st.acomodo).filter(([gid]) => !validas.has(gid));
+  }
+
+  // Familias (solo las que asistirán) con sus personas y su estado de mesa
   function familias() {
     const porFam = {};
     Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam) (porFam[g.fam] = porFam[g.fam] || []).push([gid, g]); });
-    const lista = Object.entries(st.invitados).filter(([, inv]) => habilitada(inv)).map(([iid, inv]) => {
+    const lista = familiasAsisten().map(([iid, inv]) => {
       const nombres = miembrosDe(inv);
       const orden = new Map(nombres.map((n, i) => [norm(n), i]));
-      const personas = (porFam[iid] || []).map(([gid, g]) => ({ gid, nombre: g.nombre, clave: norm(g.miembro || g.nombre), mesa: mesaValida(g) ? g.mesa : '' }))
-        .sort((a, b) => (orden.get(a.clave) ?? 99) - (orden.get(b.clave) ?? 99));
+      const personas = (porFam[iid] || [])
+        .map(([gid, g]) => ({ gid, nombre: g.nombre, clave: norm(g.miembro || g.nombre), clave2: norm(g.nombre), mesa: mesaValida(g) ? g.mesa : '' }))
+        .filter((p) => orden.has(p.clave) || orden.has(p.clave2)) // solo quienes siguen en la familia
+        .sort((a, b) => (orden.get(a.clave) ?? orden.get(a.clave2) ?? 99) - (orden.get(b.clave) ?? orden.get(b.clave2) ?? 99));
       const r = st.respuestas[iid];
-      return { id: iid, nombre: inv.nombre, num: Number(inv.familia) || 0, lugares: Number(inv.personas) || personas.length, personas, no: r?.asistencia === 'no', si: r?.asistencia === 'si' };
+      return { id: iid, nombre: inv.nombre, num: Number(inv.familia) || 0, lugares: Number(inv.personas) || nombres.length, nombres: nombres.length, confirmados: Number(r?.confirmados) || 0, personas };
     }).sort((a, b) => (a.num || 999) - (b.num || 999) || String(a.nombre).localeCompare(b.nombre));
-    const sueltas = Object.entries(st.acomodo).filter(([, g]) => !g.fam).map(([gid, g]) => ({ gid, nombre: g.nombre, mesa: mesaValida(g) ? g.mesa : '' }));
-    return { lista, sueltas };
+    return { lista };
   }
 
   const libresDe = (mid) => Math.max(0, (Number(st.mesas[mid].capacidad) || 0) - invitadosDe(mid).length);
@@ -443,35 +473,38 @@ export function iniciarMesas({ db, esc, toast }) {
   function pintarAsignar() {
     // limpiar selección de quien ya no existe o ya tiene mesa
     st.sel.forEach((gid) => { const g = st.acomodo[gid]; if (!g || mesaValida(g)) st.sel.delete(gid); });
-    const { lista, sueltas } = familias();
+    const { lista } = familias();
     const q = norm(st.qf);
-    const visibles = lista.filter((f) => (st.verNo || !f.no)
-      && (!st.soloSinMesaF || f.personas.some((p) => !p.mesa))
+    const visibles = lista.filter((f) => (!st.soloSinMesaF || f.personas.some((p) => !p.mesa))
       && (!q || norm(`${f.nombre} ${f.num} ${f.personas.map((p) => p.nombre).join(' ')}`).includes(q)));
-    const sinMesaTotal = lista.reduce((a, f) => a + (f.no && !st.verNo ? 0 : f.personas.filter((p) => !p.mesa).length), 0) + sueltas.filter((p) => !p.mesa).length;
-    const sueltasV = sueltas.filter((p) => (!st.soloSinMesaF || !p.mesa) && (!q || norm(p.nombre).includes(q)));
+    const sinMesaTotal = lista.reduce((a, f) => a + f.personas.filter((p) => !p.mesa).length, 0);
+    const total = lista.reduce((a, f) => a + f.personas.length, 0);
 
-    $('#as-resumen').textContent = `${sinMesaTotal} ${sinMesaTotal === 1 ? 'persona' : 'personas'} por asignar · ${lista.length} familias`;
-    $('#as-no').checked = st.verNo; $('#as-sin').checked = st.soloSinMesaF;
+    $('#as-resumen').textContent = `${sinMesaTotal} de ${total} personas por asignar · ${lista.length} ${lista.length === 1 ? 'familia' : 'familias'} que asistirán`;
+    $('#as-sin').checked = st.soloSinMesaF;
+    const ajenas = personasAjenas();
+    $('#as-extra').hidden = !ajenas.length;
+    $('#as-extra-t').textContent = `${ajenas.length} ${ajenas.length === 1 ? 'persona de la lista de mesas no pertenece' : 'personas de la lista de mesas no pertenecen'} a una familia con estatus Asistirán.`;
 
     const chip = (p) => `<button type="button" class="fm-p ${st.sel.has(p.gid) ? 'sel' : ''}" data-p="${esc(p.gid)}" ${p.mesa ? 'disabled' : ''} aria-pressed="${st.sel.has(p.gid)}">
         <span>${esc(p.nombre)}</span>${p.mesa ? `<small>Mesa ${esc(st.mesas[p.mesa].numero)}</small>` : ''}</button>`;
-    $('#as-familias').innerHTML = (visibles.length || sueltasV.length) ? `${visibles.map((f) => {
+    $('#as-familias').innerHTML = visibles.length ? visibles.map((f) => {
       const libres = f.personas.filter((p) => !p.mesa);
       const todasSel = libres.length > 0 && libres.every((p) => st.sel.has(p.gid));
       const mesas = [...new Set(f.personas.filter((p) => p.mesa).map((p) => st.mesas[p.mesa].numero))];
       const estado = !f.personas.length ? 'Sin nombres' : !libres.length ? `Completa · mesa ${mesas.join(', ')}` : libres.length === f.personas.length ? `${libres.length} sin mesa` : `${libres.length} sin mesa · ya en mesa ${mesas.join(', ')}`;
-      const faltan = f.lugares > f.personas.length;
-      return `<article class="fm ${!libres.length && f.personas.length ? 'ok' : ''} ${todasSel ? 'sel' : ''} ${f.no ? 'no' : ''}">
+      const faltan = f.lugares > f.nombres;
+      const menos = f.confirmados > 0 && f.confirmados < f.nombres;
+      return `<article class="fm ${!libres.length && f.personas.length ? 'ok' : ''} ${todasSel ? 'sel' : ''}">
         <button type="button" class="fm-cab" data-fam="${esc(f.id)}" ${libres.length ? '' : 'disabled'} aria-pressed="${todasSel}">
-          <span class="fm-nom">${f.num ? `<i>${esc(f.num)}</i> ` : ''}${esc(f.nombre)}${f.si ? ' <em title="Confirmó">✓</em>' : ''}${f.no ? ' <em class="rojo">No asistirá</em>' : ''}</span>
+          <span class="fm-nom">${f.num ? `<i>${esc(f.num)}</i> ` : ''}${esc(f.nombre)}</span>
           <span class="fm-est">${esc(estado)}</span>
         </button>
         <div class="fm-per">${f.personas.map(chip).join('')}</div>
-        ${faltan ? `<p class="fm-aviso">Tiene ${f.lugares} lugares y solo ${f.personas.length} nombres: agrega los que faltan en “Invitados por mesa”.</p>` : ''}
+        ${menos ? `<p class="fm-aviso">Confirmaron ${f.confirmados} de ${f.nombres} personas: elige solo a quienes van.</p>` : ''}
+        ${faltan ? `<p class="fm-aviso">Tiene ${f.lugares} lugares y solo ${f.nombres} nombres: agrega los que faltan en el menú Familias (Editar › Integrantes).</p>` : ''}
       </article>`;
-    }).join('')}${sueltasV.length ? `<article class="fm"><div class="fm-cab fijo"><span class="fm-nom">Sin familia</span><span class="fm-est">Agregados a mano o con otro nombre</span></div><div class="fm-per">${sueltasV.map(chip).join('')}</div></article>` : ''}`
-      : '<p class="vacio">No hay familias con este filtro.</p>';
+    }).join('') : `<p class="vacio">${lista.length ? 'No hay familias con este filtro.' : 'Todavía no hay familias con estatus Asistirán. Confirma a las familias en el menú Familias (botón “Asistirá”) y aparecen aquí solas.'}</p>`;
 
     // barra de selección
     const n = st.sel.size;
@@ -515,7 +548,16 @@ export function iniciarMesas({ db, esc, toast }) {
   $('#as-ir-mesas').addEventListener('click', () => $('#as-mesas-caja').scrollIntoView({ behavior: 'smooth', block: 'start' }));
   $('#as-buscar').addEventListener('input', (e) => { st.qf = e.target.value; pintarAsignar(); });
   $('#as-sin').addEventListener('change', (e) => { st.soloSinMesaF = e.target.checked; pintarAsignar(); });
-  $('#as-no').addEventListener('change', (e) => { st.verNo = e.target.checked; pintarAsignar(); });
+  // Quitar de la lista de mesas a quien no es de una familia que asistirá
+  $('#as-extra-b').addEventListener('click', async () => {
+    const ajenas = personasAjenas();
+    if (!ajenas.length) return;
+    const ejemplo = ajenas.slice(0, 6).map(([, g]) => g.nombre).join(', ');
+    if (!confirm(`Se van a quitar ${ajenas.length} personas de la lista de mesas (y de su mesa): ${ejemplo}${ajenas.length > 6 ? '…' : ''}.\nSolo quedan las de las familias con estatus Asistirán. No se puede deshacer. ¿Continuar?`)) return;
+    const cambios = {};
+    ajenas.forEach(([gid]) => { cambios[`acomodo/${gid}`] = null; });
+    try { await update(ref(db), cambios); st.sel.clear(); toast(`Listo: se quitaron ${ajenas.length} personas`); } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  });
 
   // Tocar una mesa: con selección, se asigna; sin selección, se ven sus sillas
   $('#as-mesas').addEventListener('click', async (e) => {
@@ -573,9 +615,8 @@ export function iniciarMesas({ db, esc, toast }) {
 
   // Acomodo automático: familias completas en la misma mesa, llenando las mesas lo más justo posible
   $('#as-auto').addEventListener('click', async () => {
-    const { lista, sueltas } = familias();
-    const grupos = lista.filter((f) => st.verNo || !f.no).map((f) => f.personas.filter((p) => !p.mesa).map((p) => p.gid)).filter((g) => g.length);
-    sueltas.filter((p) => !p.mesa).forEach((p) => grupos.push([p.gid]));
+    const { lista } = familias();
+    const grupos = lista.map((f) => f.personas.filter((p) => !p.mesa).map((p) => p.gid)).filter((g) => g.length);
     if (!grupos.length) { toast('No queda nadie por asignar'); return; }
     const libres = Object.fromEntries(mesasOrdenadas().map(([mid]) => [mid, libresDe(mid)]));
     const base = Object.fromEntries(Object.keys(libres).map((mid) => [mid, invitadosDe(mid).length]));

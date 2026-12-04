@@ -782,3 +782,4 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 .sl-fila .b-ico { min-width: 36px; min-height: 36px; justify-content: center; }
 #dlg-sillas .dlg-botones { flex-wrap: wrap; }
 #as-vaciar { color: #a33; }
+.as-extra { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; background: #fdf1ec; border: 1px solid #efc9bd; font-size: 13px; color: #7a3b2c; }
