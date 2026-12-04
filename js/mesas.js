@@ -667,27 +667,47 @@ export function iniciarMesas({ db, esc, toast }) {
     if (await vaciar(gids, '¿Vaciar TODAS las mesas?')) st.sel.clear();
   });
 
-  // Descargar la lista de invitados (familias que asistirán) con su mesa y su silla; se abre en Excel
-  $('#as-descargar').addEventListener('click', () => {
+  // Descargas para Excel (CSV con acentos): la lista de invitados de las familias que asistirán, con su mesa y su silla
+  function filasInvitados() {
     const { lista } = familias();
-    const celda = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const filas = [['No. familia', 'Familia', 'Invitado', 'Mesa', 'Silla'].map(celda).join(',')];
-    let total = 0; let conMesa = 0;
-    lista.forEach((f) => {
-      f.personas.forEach((p) => {
-        const silla = p.mesa ? invitadosDe(p.mesa).findIndex(([gid]) => gid === p.gid) + 1 : '';
-        filas.push([f.num || '', f.nombre, p.nombre, p.mesa ? st.mesas[p.mesa].numero : 'Sin mesa', silla || ''].map(celda).join(','));
-        total++; if (p.mesa) conMesa++;
+    const filas = [];
+    lista.forEach((f) => f.personas.forEach((p) => {
+      const m = p.mesa ? st.mesas[p.mesa] : null;
+      filas.push({
+        num: f.num || '', familia: f.nombre, invitado: p.nombre,
+        mesa: m ? m.numero : '', tipo: m ? (TIPOS[m.tipo]?.nombre || '') : '',
+        silla: m ? invitadosDe(p.mesa).findIndex(([gid]) => gid === p.gid) + 1 : '',
       });
-    });
-    if (!total) { toast('Todavía no hay invitados para descargar'); return; }
-    const blob = new Blob([`\ufeff${filas.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    }));
+    return filas;
+  }
+  function bajarCSV(encabezado, filas, nombre) {
+    const celda = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const texto = [encabezado, ...filas].map((f) => f.map(celda).join(',')).join('\r\n');
+    const blob = new Blob([`﻿${texto}`], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `lista-invitados-mesas-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `${nombre}-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(a.href);
-    toast(`Descargada: ${total} invitados (${conMesa} con mesa, ${total - conMesa} sin mesa)`);
+  }
+  const avisoDescarga = (filas) => toast(`Descargada: ${filas.length} invitados (${filas.filter((f) => f.mesa !== '').length} con mesa, ${filas.filter((f) => f.mesa === '').length} sin mesa)`);
+  // Por familia: una fila por invitado, en el orden de las familias
+  $('#as-descargar').addEventListener('click', () => {
+    const filas = filasInvitados();
+    if (!filas.length) { toast('Todavía no hay invitados para descargar'); return; }
+    bajarCSV(['No. familia', 'Familia', 'Invitado', 'Mesa', 'Silla'], filas.map((f) => [f.num, f.familia, f.invitado, f.mesa === '' ? 'Sin mesa' : f.mesa, f.silla]), 'lista-invitados-por-familia');
+    avisoDescarga(filas);
+  });
+  // Por mesa: agrupada por mesa y silla; quien no tiene mesa va al final
+  $('#as-descargar-mesa').addEventListener('click', () => {
+    const filas = filasInvitados();
+    if (!filas.length) { toast('Todavía no hay invitados para descargar'); return; }
+    const conMesa = filas.filter((f) => f.mesa !== '').sort((a, b) => a.mesa - b.mesa || a.silla - b.silla);
+    const sinMesa = filas.filter((f) => f.mesa === '');
+    bajarCSV(['Mesa', 'Tipo de mesa', 'Silla', 'Invitado', 'Familia', 'No. familia'],
+      [...conMesa.map((f) => [f.mesa, f.tipo, f.silla, f.invitado, f.familia, f.num]), ...sinMesa.map((f) => ['Sin mesa', '', '', f.invitado, f.familia, f.num])], 'lista-invitados-por-mesa');
+    avisoDescarga(filas);
   });
 
   // Pestañas dentro de Mesas
