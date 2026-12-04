@@ -780,3 +780,5 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 .sl-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: #efe9dd; font-size: 12px; font-weight: 700; }
 .sl-nom { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .sl-fila .b-ico { min-width: 36px; min-height: 36px; justify-content: center; }
+#dlg-sillas .dlg-botones { flex-wrap: wrap; }
+#as-vaciar { color: #a33; }

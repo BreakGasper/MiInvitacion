@@ -540,7 +540,7 @@ export function iniciarMesas({ db, esc, toast }) {
   // Sillas de una mesa: quién está en cada silla y poder quitarlo
   const dS = document.createElement('dialog');
   dS.id = 'dlg-sillas';
-  dS.innerHTML = '<h2 id="sl-t">Mesa</h2><div id="sl-lista" class="sl-lista"></div><div class="dlg-botones"><button type="button" class="b b-sec" id="sl-editar"><i class="fa-solid fa-pen"></i> Editar mesa</button><button type="button" class="b b-pri" id="sl-cerrar">Cerrar</button></div>';
+  dS.innerHTML = '<h2 id="sl-t">Mesa</h2><div id="sl-lista" class="sl-lista"></div><div class="dlg-botones"><button type="button" class="b b-sec b-peligro" id="sl-vaciar"><i class="fa-solid fa-broom"></i> Vaciar mesa</button><button type="button" class="b b-sec" id="sl-editar"><i class="fa-solid fa-pen"></i> Editar mesa</button><button type="button" class="b b-pri" id="sl-cerrar">Cerrar</button></div>';
   document.body.appendChild(dS);
   let sillasMesa = null;
   function pintarSillas() {
@@ -555,10 +555,12 @@ export function iniciarMesas({ db, esc, toast }) {
         : `<div class="sl-fila libre"><span class="sl-n">${i + 1}</span><span class="sl-nom">Silla libre</span></div>`);
     }
     $('#sl-lista', dS).innerHTML = filas.join('');
+    $('#sl-vaciar', dS).hidden = !ocup.length;
   }
   function abrirSillas(mid) { sillasMesa = mid; pintarSillas(); dS.showModal(); document.activeElement?.blur?.(); }
   dS.addEventListener('click', async (e) => {
     if (e.target === dS || e.target.closest('#sl-cerrar')) { dS.close(); return; }
+    if (e.target.closest('#sl-vaciar')) { await vaciar(invitadosDe(sillasMesa).map(([gid]) => gid), `¿Vaciar la mesa ${st.mesas[sillasMesa]?.numero}?`); return; }
     if (e.target.closest('#sl-editar')) { const mid = sillasMesa; dS.close(); abrirMesa(mid); return; }
     const q = e.target.closest('[data-quitar]');
     if (q) {
@@ -600,6 +602,19 @@ export function iniciarMesas({ db, esc, toast }) {
     const cambios = {};
     Object.entries(plan).forEach(([gid, { mid, orden }]) => { cambios[`acomodo/${gid}/mesa`] = mid; cambios[`acomodo/${gid}/orden`] = orden; });
     try { await update(ref(db), cambios); toast(`Listo: ${total} personas acomodadas · ${completas} mesas completas`); } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  });
+
+  // Vaciar: solo se quita a la gente de sus mesas; ni las personas ni las mesas se borran
+  async function vaciar(gids, texto) {
+    if (!gids.length) { toast('No hay nadie en mesas'); return false; }
+    if (!confirm(`${texto}\nSe quitará a ${gids.length} ${gids.length === 1 ? 'persona' : 'personas'} de su mesa. Las personas y las mesas no se borran, pero no se puede deshacer. ¿Continuar?`)) return false;
+    const cambios = {};
+    gids.forEach((gid) => { cambios[`acomodo/${gid}/mesa`] = ''; cambios[`acomodo/${gid}/orden`] = 0; });
+    try { await update(ref(db), cambios); toast(`Listo: ${gids.length} ${gids.length === 1 ? 'persona sin mesa' : 'personas sin mesa'}`); return true; } catch (err) { toast(`Error: ${err.code || err.message}`); return false; }
+  }
+  $('#as-vaciar').addEventListener('click', async () => {
+    const gids = Object.entries(st.acomodo).filter(([, g]) => mesaValida(g)).map(([gid]) => gid);
+    if (await vaciar(gids, '¿Vaciar TODAS las mesas?')) st.sel.clear();
   });
 
   // Pestañas dentro de Mesas

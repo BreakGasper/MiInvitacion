@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=42">
+  <link rel="stylesheet" href="css/panel.css?v=43">
 </head>
 <body>
   <header class="barra">
@@ -424,7 +424,10 @@
           <section class="caja as-col">
             <div class="mesas-barra">
               <h2 class="caja-t">Familias</h2>
-              <button type="button" class="b b-sec" id="as-auto"><i class="fa-solid fa-wand-magic-sparkles"></i> Acomodar automático</button>
+              <span class="acciones">
+                <button type="button" class="b b-sec" id="as-auto"><i class="fa-solid fa-wand-magic-sparkles"></i> Acomodar automático</button>
+                <button type="button" class="b b-sec b-peligro" id="as-vaciar"><i class="fa-solid fa-broom"></i> Vaciar mesas</button>
+              </span>
             </div>
             <p class="ayuda">Toca el nombre de una familia para elegirla completa, o toca a una persona. Después toca la mesa. Quien ya tiene mesa aparece apagado con su número.</p>
             <div class="herramientas-mesas">
@@ -648,6 +651,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=14"></script>
-  <script type="module" src="js/panel.js?v=42"></script>
+  <script type="module" src="js/panel.js?v=43"></script>
 </body>
 </html>
