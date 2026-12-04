@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=41">
+  <link rel="stylesheet" href="css/panel.css?v=42">
 </head>
 <body>
   <header class="barra">
@@ -353,7 +353,12 @@
     <!-- ============ MESAS (independiente de las invitaciones) ============ -->
     <div data-solo="mesas" hidden>
       <section class="resumen" id="mesas-resumen"></section>
+      <div class="it-sub" id="mesas-sub">
+        <button type="button" class="chip activo" data-msub="plano"><i class="fa-solid fa-table-cells-large"></i> Plano del salón</button>
+        <button type="button" class="chip" data-msub="asignar"><i class="fa-solid fa-people-group"></i> Asignar por familias</button>
+      </div>
 
+      <div id="mesas-sub-plano">
       <section class="caja">
         <div class="mesas-barra">
           <h2 class="caja-t">Salón</h2>
@@ -363,7 +368,6 @@
             <select id="nueva-mesa-tipo" aria-label="Tipo de mesa nueva">
               <option value="cuad">Cuadrada</option>
               <option value="red">Redonda</option>
-              <option value="rect">Rectangular</option>
             </select>
             <button type="button" class="b b-pri" id="btn-nueva-mesa"><i class="fa-solid fa-plus"></i> Agregar mesa</button>
             <button type="button" class="b b-sec" id="exportar-mesas"><i class="fa-solid fa-file-excel"></i> Excel de mesas</button>
@@ -405,6 +409,42 @@
         <p class="conteo" id="acomodo-conteo"></p>
         <div class="acomodo-lista" id="acomodo-lista"></div>
       </section>
+      </div>
+
+      <!-- Asignar por familias: se elige la familia (o personas sueltas) y se toca la mesa -->
+      <div id="mesas-sub-asignar" hidden>
+        <div class="as-barra" id="as-barra" hidden>
+          <span id="as-barra-t"></span>
+          <span class="as-barra-b">
+            <button type="button" class="b b-sec" id="as-ir-mesas"><i class="fa-solid fa-arrow-down"></i> Ver mesas</button>
+            <button type="button" class="b b-sec" id="as-limpiar"><i class="fa-solid fa-xmark"></i> Limpiar</button>
+          </span>
+        </div>
+        <div class="as-grid">
+          <section class="caja as-col">
+            <div class="mesas-barra">
+              <h2 class="caja-t">Familias</h2>
+              <button type="button" class="b b-sec" id="as-auto"><i class="fa-solid fa-wand-magic-sparkles"></i> Acomodar automático</button>
+            </div>
+            <p class="ayuda">Toca el nombre de una familia para elegirla completa, o toca a una persona. Después toca la mesa. Quien ya tiene mesa aparece apagado con su número.</p>
+            <div class="herramientas-mesas">
+              <div class="buscar">
+                <i class="fa-solid fa-magnifying-glass"></i>
+                <input type="search" id="as-buscar" placeholder="Buscar familia o persona…" aria-label="Buscar familia o persona">
+              </div>
+              <label class="check"><input type="checkbox" id="as-sin"> Solo sin mesa</label>
+              <label class="check"><input type="checkbox" id="as-no"> Mostrar a quienes no asistirán</label>
+            </div>
+            <p class="conteo" id="as-resumen"></p>
+            <div class="as-familias" id="as-familias"></div>
+          </section>
+          <section class="caja as-col" id="as-mesas-caja">
+            <h2 class="caja-t">Mesas</h2>
+            <p class="ayuda">En verde, las mesas donde cabe lo que elegiste. Toca una mesa sin elegir a nadie para ver sus sillas.</p>
+            <div class="as-mesas" id="as-mesas"></div>
+          </section>
+        </div>
+      </div>
     </div>
   </main>
 
@@ -608,6 +648,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=14"></script>
-  <script type="module" src="js/panel.js?v=41"></script>
+  <script type="module" src="js/panel.js?v=42"></script>
 </body>
 </html>

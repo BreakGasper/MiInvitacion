@@ -1,5 +1,8 @@
 /* Panel › Mesas: plano del salón, mesas y acomodo de invitados.
-   Datos independientes de las invitaciones: /mesas, /acomodo y /salon en Firebase. */
+   Datos independientes de las invitaciones: /mesas, /acomodo y /salon en Firebase.
+   /acomodo/{id}  { nombre, mesa, orden, fam? }   fam = id de la familia (/invitados) a la que pertenece la persona.
+   Pestaña "Asignar por familias": lista de familias con sus personas, se eligen (familia completa o personas sueltas)
+   y se tocan sobre una mesa; quien ya tiene mesa queda deshabilitado. */
 import {
   ref, onValue, set, update, push,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
@@ -12,7 +15,10 @@ const TIPOS = {
 
 export function iniciarMesas({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
-  const st = { mesas: {}, acomodo: {}, elementos: {}, mover: false, q: '', soloSinMesa: false, abierta: null, elem: null };
+  const st = {
+    mesas: {}, acomodo: {}, elementos: {}, mover: false, q: '', soloSinMesa: false, abierta: null, elem: null,
+    invitados: {}, respuestas: {}, sub: 'plano', sel: new Set(), qf: '', soloSinMesaF: false, verNo: false,
+  };
   const subs = [];
   const cargados = new Set();
   const NODOS = { mesas: 'mesas', acomodo: 'acomodo', elementos: 'salon/elementos' };
@@ -21,7 +27,15 @@ export function iniciarMesas({ db, esc, toast }) {
     subs.push(onValue(ref(db, ruta), (snap) => {
       st[clave] = snap.val() || {};
       cargados.add(clave);
-      if (cargados.size === 3) pintar();
+      if (cargados.size === 3) { pintar(); sincronizar(); if (st.sub === 'asignar') pintarAsignar(); }
+    }));
+  });
+
+  // Familias y sus respuestas (para la pestaña "Asignar por familias")
+  ['invitados', 'respuestas'].forEach((n) => {
+    subs.push(onValue(ref(db, n), (snap) => {
+      st[n] = snap.val() || {};
+      if (cargados.size === 3) { sincronizar(); if (st.sub === 'asignar') pintarAsignar(); }
     }));
   });
 
@@ -38,7 +52,7 @@ export function iniciarMesas({ db, esc, toast }) {
   const r1 = (v) => Math.round(v * 10) / 10;
 
   /* ---------- sillas alrededor de la mesa ---------- */
-  function sillas(m, ocupadas) {
+  function puntosSillas(m) {
     const cap = Math.max(1, Number(m.capacidad) || 1);
     const pts = [];
     if (m.tipo === 'red') {
@@ -64,8 +78,9 @@ export function iniciarMesas({ db, esc, toast }) {
         }
       });
     }
-    return pts.map(([x, y], i) => `<span class="silla ${i < ocupadas ? 'ocupada' : ''}" style="left:${x}%;top:${y}%"></span>`).join('');
+    return pts;
   }
+  const sillas = (m, ocupadas) => puntosSillas(m).map(([x, y], i) => `<span class="silla ${i < ocupadas ? 'ocupada' : ''}" style="left:${x}%;top:${y}%"></span>`).join('');
 
   /* ---------- pintar ---------- */
   function pintar() {
@@ -345,6 +360,257 @@ export function iniciarMesas({ db, esc, toast }) {
   });
   $('#acomodo-buscar').addEventListener('input', (e) => { st.q = e.target.value; pintarLista(); });
   $('#acomodo-sin-mesa').addEventListener('change', (e) => { st.soloSinMesa = e.target.checked; pintarLista(); });
+
+  /* ================= ASIGNAR POR FAMILIAS ================= */
+  const norm = (t) => String(t || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim();
+  const listaDe = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? Object.values(v) : []);
+  // Nombres de las personas invitadas de una familia
+  function miembrosDe(inv) {
+    const l = listaDe(inv.lista).filter((p) => p && p.nombre && p.invitado !== false).map((p) => String(p.nombre).trim());
+    return l.length ? l : String(inv.integrantes || '').split(',').map((x) => x.trim()).filter(Boolean);
+  }
+  const habilitada = (inv) => String(inv.estado || 'Habilitado').toLowerCase() === 'habilitado';
+  const mesaValida = (g) => !!(g.mesa && st.mesas[g.mesa]);
+
+  // Vincula cada persona de las familias con su lugar en /acomodo (y crea las que falten) para poder asignarlas
+  let sincronizando = false;
+  const PALABRAS_COMUNES = new Set(['hijo', 'hija', 'esposo', 'esposa', 'prima', 'primo', 'tia', 'tio', 'familia', 'del', 'los', 'las', 'sobrina', 'sobrino', 'nino', 'nina']);
+  const fichas = (t) => new Set(norm(t).split(' ').filter((x) => x.length >= 3 && !PALABRAS_COMUNES.has(x)));
+  async function sincronizar() {
+    if (sincronizando || st.sub !== 'asignar' || cargados.size < 3 || !Object.keys(st.invitados).length) return; // solo al trabajar en "Asignar por familias"
+    const cambios = {};
+    const reclamados = new Set(Object.entries(st.acomodo).filter(([, g]) => g.fam).map(([gid]) => gid));
+    const ligada = {}; // "familia|nombre del integrante" -> id en /acomodo
+    Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam) { ligada[`${g.fam}|${norm(g.nombre)}`] = gid; if (g.miembro) ligada[`${g.fam}|${norm(g.miembro)}`] = gid; } });
+    const familiasH = Object.entries(st.invitados).filter(([, inv]) => habilitada(inv));
+    const mesasDeFam = {}; // mesas donde ya hay gente de cada familia
+    const anotarMesa = (iid, g) => { if (mesaValida(g)) (mesasDeFam[iid] = mesasDeFam[iid] || new Set()).add(g.mesa); };
+    Object.values(st.acomodo).forEach((g) => { if (g.fam) anotarMesa(g.fam, g); });
+    let nuevos = 0;
+    const pendientes = []; // integrantes que aún no tienen lugar en /acomodo
+    familiasH.forEach(([iid, inv]) => {
+      miembrosDe(inv).forEach((nombre) => {
+        if (ligada[`${iid}|${norm(nombre)}`]) return;
+        // ¿ya estaba en la lista de mesas (sin familia) con el mismo nombre? se vincula en vez de duplicar
+        const libre = Object.entries(st.acomodo).find(([gid, g]) => !g.fam && !reclamados.has(gid) && norm(g.nombre) === norm(nombre));
+        if (libre) { reclamados.add(libre[0]); cambios[`acomodo/${libre[0]}/fam`] = iid; ligada[`${iid}|${norm(nombre)}`] = libre[0]; anotarMesa(iid, libre[1]); return; }
+        pendientes.push([iid, inv, nombre]);
+      });
+    });
+    // Nombres distintos pero casi seguro la misma persona (mismo apellido o nombre, sentada en una mesa de su familia y único candidato)
+    pendientes.slice().forEach((pe) => {
+      const [iid, inv, nombre] = pe;
+      const mesasFam = mesasDeFam[iid] || new Set();
+      const fich = new Set([...fichas(nombre), ...fichas(inv.nombre)]);
+      const cand = Object.entries(st.acomodo).filter(([gid, g]) => !g.fam && !reclamados.has(gid) && mesasFam.has(g.mesa) && [...fichas(g.nombre)].some((t) => fich.has(t)));
+      if (cand.length === 1) {
+        reclamados.add(cand[0][0]);
+        cambios[`acomodo/${cand[0][0]}/fam`] = iid; cambios[`acomodo/${cand[0][0]}/miembro`] = nombre;
+        pendientes.splice(pendientes.indexOf(pe), 1);
+      }
+    });
+    pendientes.forEach(([iid, , nombre]) => { cambios[`acomodo/${push(ref(db, 'acomodo')).key}`] = { nombre, mesa: '', orden: 0, fam: iid }; nuevos++; });
+    if (!Object.keys(cambios).length) return;
+    sincronizando = true;
+    try {
+      await update(ref(db), cambios);
+      if (nuevos) toast(`Se cargaron ${nuevos} personas de las familias`);
+    } catch (err) { toast(`Error: ${err.code || err.message}`); } finally { sincronizando = false; }
+  }
+
+  // Familias con sus personas y su estado de mesa
+  function familias() {
+    const porFam = {};
+    Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam) (porFam[g.fam] = porFam[g.fam] || []).push([gid, g]); });
+    const lista = Object.entries(st.invitados).filter(([, inv]) => habilitada(inv)).map(([iid, inv]) => {
+      const nombres = miembrosDe(inv);
+      const orden = new Map(nombres.map((n, i) => [norm(n), i]));
+      const personas = (porFam[iid] || []).map(([gid, g]) => ({ gid, nombre: g.nombre, clave: norm(g.miembro || g.nombre), mesa: mesaValida(g) ? g.mesa : '' }))
+        .sort((a, b) => (orden.get(a.clave) ?? 99) - (orden.get(b.clave) ?? 99));
+      const r = st.respuestas[iid];
+      return { id: iid, nombre: inv.nombre, num: Number(inv.familia) || 0, lugares: Number(inv.personas) || personas.length, personas, no: r?.asistencia === 'no', si: r?.asistencia === 'si' };
+    }).sort((a, b) => (a.num || 999) - (b.num || 999) || String(a.nombre).localeCompare(b.nombre));
+    const sueltas = Object.entries(st.acomodo).filter(([, g]) => !g.fam).map(([gid, g]) => ({ gid, nombre: g.nombre, mesa: mesaValida(g) ? g.mesa : '' }));
+    return { lista, sueltas };
+  }
+
+  const libresDe = (mid) => Math.max(0, (Number(st.mesas[mid].capacidad) || 0) - invitadosDe(mid).length);
+
+  function figuraMesa(m, n) {
+    return `<span class="mt-fig"><span class="mt-cuerpo ${esc(m.tipo)}">${puntosSillas(m).map(([x, y], i) => `<span class="mt-s ${i < n ? 'oc' : ''}" style="left:${x}%;top:${y}%"></span>`).join('')}<b>${esc(m.numero)}</b></span></span>`;
+  }
+
+  function pintarAsignar() {
+    // limpiar selección de quien ya no existe o ya tiene mesa
+    st.sel.forEach((gid) => { const g = st.acomodo[gid]; if (!g || mesaValida(g)) st.sel.delete(gid); });
+    const { lista, sueltas } = familias();
+    const q = norm(st.qf);
+    const visibles = lista.filter((f) => (st.verNo || !f.no)
+      && (!st.soloSinMesaF || f.personas.some((p) => !p.mesa))
+      && (!q || norm(`${f.nombre} ${f.num} ${f.personas.map((p) => p.nombre).join(' ')}`).includes(q)));
+    const sinMesaTotal = lista.reduce((a, f) => a + (f.no && !st.verNo ? 0 : f.personas.filter((p) => !p.mesa).length), 0) + sueltas.filter((p) => !p.mesa).length;
+    const sueltasV = sueltas.filter((p) => (!st.soloSinMesaF || !p.mesa) && (!q || norm(p.nombre).includes(q)));
+
+    $('#as-resumen').textContent = `${sinMesaTotal} ${sinMesaTotal === 1 ? 'persona' : 'personas'} por asignar · ${lista.length} familias`;
+    $('#as-no').checked = st.verNo; $('#as-sin').checked = st.soloSinMesaF;
+
+    const chip = (p) => `<button type="button" class="fm-p ${st.sel.has(p.gid) ? 'sel' : ''}" data-p="${esc(p.gid)}" ${p.mesa ? 'disabled' : ''} aria-pressed="${st.sel.has(p.gid)}">
+        <span>${esc(p.nombre)}</span>${p.mesa ? `<small>Mesa ${esc(st.mesas[p.mesa].numero)}</small>` : ''}</button>`;
+    $('#as-familias').innerHTML = (visibles.length || sueltasV.length) ? `${visibles.map((f) => {
+      const libres = f.personas.filter((p) => !p.mesa);
+      const todasSel = libres.length > 0 && libres.every((p) => st.sel.has(p.gid));
+      const mesas = [...new Set(f.personas.filter((p) => p.mesa).map((p) => st.mesas[p.mesa].numero))];
+      const estado = !f.personas.length ? 'Sin nombres' : !libres.length ? `Completa · mesa ${mesas.join(', ')}` : libres.length === f.personas.length ? `${libres.length} sin mesa` : `${libres.length} sin mesa · ya en mesa ${mesas.join(', ')}`;
+      const faltan = f.lugares > f.personas.length;
+      return `<article class="fm ${!libres.length && f.personas.length ? 'ok' : ''} ${todasSel ? 'sel' : ''} ${f.no ? 'no' : ''}">
+        <button type="button" class="fm-cab" data-fam="${esc(f.id)}" ${libres.length ? '' : 'disabled'} aria-pressed="${todasSel}">
+          <span class="fm-nom">${f.num ? `<i>${esc(f.num)}</i> ` : ''}${esc(f.nombre)}${f.si ? ' <em title="Confirmó">✓</em>' : ''}${f.no ? ' <em class="rojo">No asistirá</em>' : ''}</span>
+          <span class="fm-est">${esc(estado)}</span>
+        </button>
+        <div class="fm-per">${f.personas.map(chip).join('')}</div>
+        ${faltan ? `<p class="fm-aviso">Tiene ${f.lugares} lugares y solo ${f.personas.length} nombres: agrega los que faltan en “Invitados por mesa”.</p>` : ''}
+      </article>`;
+    }).join('')}${sueltasV.length ? `<article class="fm"><div class="fm-cab fijo"><span class="fm-nom">Sin familia</span><span class="fm-est">Agregados a mano o con otro nombre</span></div><div class="fm-per">${sueltasV.map(chip).join('')}</div></article>` : ''}`
+      : '<p class="vacio">No hay familias con este filtro.</p>';
+
+    // barra de selección
+    const n = st.sel.size;
+    $('#as-barra').hidden = n === 0;
+    $('#as-barra-t').textContent = `${n} ${n === 1 ? 'persona seleccionada' : 'personas seleccionadas'} — toca una mesa`;
+
+    // mesas
+    $('#as-mesas').innerHTML = mesasOrdenadas().map(([mid, m]) => {
+      const oc = invitadosDe(mid).length; const cap = Number(m.capacidad) || 0; const libres = Math.max(0, cap - oc);
+      const cabe = n > 0 && libres >= n; const noCabe = n > 0 && libres < n;
+      return `<button type="button" class="mt ${cabe ? 'cabe' : ''} ${noCabe ? 'nocabe' : ''} ${oc >= cap ? 'llena' : ''}" data-mt="${esc(mid)}" aria-label="Mesa ${esc(m.numero)}, ${oc} de ${cap}">
+        ${figuraMesa(m, oc)}
+        <span class="mt-t"><b>Mesa ${esc(m.numero)}</b><small>${oc >= cap ? (oc > cap ? `Pasó por ${oc - cap}` : 'Completa') : `${oc}/${cap} · quedan ${libres}`}</small></span>
+      </button>`;
+    }).join('') || '<p class="vacio">Todavía no hay mesas. Agrégalas en la pestaña “Plano del salón”.</p>';
+    if (dS.open) pintarSillas(); // el diálogo de sillas se mantiene al día
+  }
+
+  async function asignar(gids, mid, mostrarToast = true) {
+    const base = invitadosDe(mid).length;
+    const cambios = {};
+    gids.forEach((gid, i) => { cambios[`acomodo/${gid}/mesa`] = mid; cambios[`acomodo/${gid}/orden`] = base + i; });
+    await update(ref(db), cambios);
+    if (mostrarToast) toast(`${gids.length} ${gids.length === 1 ? 'persona' : 'personas'} en la mesa ${st.mesas[mid].numero}`);
+  }
+
+  // Elegir personas / familias
+  $('#as-familias').addEventListener('click', (e) => {
+    const p = e.target.closest('[data-p]');
+    if (p && !p.disabled) { const gid = p.dataset.p; if (st.sel.has(gid)) st.sel.delete(gid); else st.sel.add(gid); pintarAsignar(); return; }
+    const f = e.target.closest('[data-fam]');
+    if (f && !f.disabled) {
+      const fam = familias().lista.find((x) => x.id === f.dataset.fam); if (!fam) return;
+      const libres = fam.personas.filter((x) => !x.mesa);
+      const todas = libres.every((x) => st.sel.has(x.gid));
+      libres.forEach((x) => { if (todas) st.sel.delete(x.gid); else st.sel.add(x.gid); });
+      pintarAsignar();
+    }
+  });
+  $('#as-limpiar').addEventListener('click', () => { st.sel.clear(); pintarAsignar(); });
+  $('#as-ir-mesas').addEventListener('click', () => $('#as-mesas-caja').scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  $('#as-buscar').addEventListener('input', (e) => { st.qf = e.target.value; pintarAsignar(); });
+  $('#as-sin').addEventListener('change', (e) => { st.soloSinMesaF = e.target.checked; pintarAsignar(); });
+  $('#as-no').addEventListener('change', (e) => { st.verNo = e.target.checked; pintarAsignar(); });
+
+  // Tocar una mesa: con selección, se asigna; sin selección, se ven sus sillas
+  $('#as-mesas').addEventListener('click', async (e) => {
+    const t = e.target.closest('[data-mt]'); if (!t) return;
+    const mid = t.dataset.mt; const m = st.mesas[mid]; if (!m) return;
+    if (!st.sel.size) { abrirSillas(mid); return; }
+    let gids = [...st.sel].filter((gid) => st.acomodo[gid] && !mesaValida(st.acomodo[gid]));
+    const libres = libresDe(mid);
+    if (!libres) { toast(`La mesa ${m.numero} ya está completa`); return; }
+    if (gids.length > libres) {
+      if (!confirm(`A la mesa ${m.numero} solo le quedan ${libres} lugares y seleccionaste ${gids.length}. ¿Asignar a los primeros ${libres}? Los demás se quedan seleccionados para otra mesa.`)) return;
+      gids = gids.slice(0, libres);
+    }
+    try {
+      await asignar(gids, mid);
+      gids.forEach((gid) => st.sel.delete(gid));
+      pintarAsignar();
+      if (!st.sel.size && window.matchMedia('(max-width: 899px)').matches) $('#as-familias').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  });
+
+  // Sillas de una mesa: quién está en cada silla y poder quitarlo
+  const dS = document.createElement('dialog');
+  dS.id = 'dlg-sillas';
+  dS.innerHTML = '<h2 id="sl-t">Mesa</h2><div id="sl-lista" class="sl-lista"></div><div class="dlg-botones"><button type="button" class="b b-sec" id="sl-editar"><i class="fa-solid fa-pen"></i> Editar mesa</button><button type="button" class="b b-pri" id="sl-cerrar">Cerrar</button></div>';
+  document.body.appendChild(dS);
+  let sillasMesa = null;
+  function pintarSillas() {
+    const m = st.mesas[sillasMesa];
+    if (!m) { dS.close(); return; }
+    const ocup = invitadosDe(sillasMesa); const cap = Number(m.capacidad) || 0;
+    $('#sl-t', dS).textContent = `Mesa ${m.numero} · ${ocup.length}/${cap} (${TIPOS[m.tipo]?.nombre || ''})`;
+    const filas = [];
+    for (let i = 0; i < Math.max(cap, ocup.length); i++) {
+      const o = ocup[i];
+      filas.push(o ? `<div class="sl-fila"><span class="sl-n">${i + 1}</span><span class="sl-nom">${esc(o[1].nombre)}</span><button type="button" class="b b-sec b-ico" data-quitar="${esc(o[0])}" aria-label="Quitar de la mesa" title="Quitar de la mesa"><i class="fa-solid fa-xmark"></i></button></div>`
+        : `<div class="sl-fila libre"><span class="sl-n">${i + 1}</span><span class="sl-nom">Silla libre</span></div>`);
+    }
+    $('#sl-lista', dS).innerHTML = filas.join('');
+  }
+  function abrirSillas(mid) { sillasMesa = mid; pintarSillas(); dS.showModal(); document.activeElement?.blur?.(); }
+  dS.addEventListener('click', async (e) => {
+    if (e.target === dS || e.target.closest('#sl-cerrar')) { dS.close(); return; }
+    if (e.target.closest('#sl-editar')) { const mid = sillasMesa; dS.close(); abrirMesa(mid); return; }
+    const q = e.target.closest('[data-quitar]');
+    if (q) {
+      const cambios = { [`acomodo/${q.dataset.quitar}/mesa`]: '', [`acomodo/${q.dataset.quitar}/orden`]: 0 };
+      // las demás personas de la mesa se recorren para que no queden sillas vacías en medio
+      invitadosDe(sillasMesa).filter(([gid]) => gid !== q.dataset.quitar).forEach(([gid], i) => { cambios[`acomodo/${gid}/orden`] = i; });
+      try { await update(ref(db), cambios); toast('Quitado de la mesa'); } catch (err) { toast(`Error: ${err.code || err.message}`); }
+    }
+  });
+
+  // Acomodo automático: familias completas en la misma mesa, llenando las mesas lo más justo posible
+  $('#as-auto').addEventListener('click', async () => {
+    const { lista, sueltas } = familias();
+    const grupos = lista.filter((f) => st.verNo || !f.no).map((f) => f.personas.filter((p) => !p.mesa).map((p) => p.gid)).filter((g) => g.length);
+    sueltas.filter((p) => !p.mesa).forEach((p) => grupos.push([p.gid]));
+    if (!grupos.length) { toast('No queda nadie por asignar'); return; }
+    const libres = Object.fromEntries(mesasOrdenadas().map(([mid]) => [mid, libresDe(mid)]));
+    const base = Object.fromEntries(Object.keys(libres).map((mid) => [mid, invitadosDe(mid).length]));
+    const plan = {}; let sinLugar = 0; let familiasPartidas = 0;
+    const poner = (gids, mid) => { gids.forEach((gid) => { plan[gid] = { mid, orden: base[mid]++ }; }); libres[mid] -= gids.length; };
+    grupos.sort((a, b) => b.length - a.length).forEach((g) => {
+      // mejor ajuste: la mesa donde quepa la familia entera y sobre menos
+      let mejor = null;
+      Object.entries(libres).forEach(([mid, l]) => { if (l >= g.length && (mejor === null || l < libres[mejor])) mejor = mid; });
+      if (mejor) { poner(g, mejor); return; }
+      // si no cabe entera en ninguna, se parte llenando primero las mesas con más lugares libres
+      let resto = [...g]; let partida = false;
+      while (resto.length) {
+        const [mid, l] = Object.entries(libres).sort((a, b) => b[1] - a[1])[0] || [];
+        if (!mid || l <= 0) { sinLugar += resto.length; break; }
+        poner(resto.splice(0, l), mid); partida = true;
+      }
+      if (partida) familiasPartidas++;
+    });
+    const total = Object.keys(plan).length;
+    if (!total) { toast('No hay lugares libres en las mesas'); return; }
+    const completas = Object.entries(libres).filter(([mid, l]) => l === 0 && base[mid] > 0).length;
+    if (!confirm(`Se van a acomodar ${total} personas (familias juntas en la misma mesa cuando caben).${familiasPartidas ? `\n${familiasPartidas} familia(s) no caben enteras en ninguna mesa y se repartirán.` : ''}${sinLugar ? `\nOjo: ${sinLugar} personas se quedan sin lugar porque faltan mesas.` : ''}\nNo se mueve a quienes ya tienen mesa. ¿Continuar?`)) return;
+    const cambios = {};
+    Object.entries(plan).forEach(([gid, { mid, orden }]) => { cambios[`acomodo/${gid}/mesa`] = mid; cambios[`acomodo/${gid}/orden`] = orden; });
+    try { await update(ref(db), cambios); toast(`Listo: ${total} personas acomodadas · ${completas} mesas completas`); } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  });
+
+  // Pestañas dentro de Mesas
+  $('#mesas-sub').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-msub]'); if (!b) return;
+    st.sub = b.dataset.msub;
+    document.querySelectorAll('#mesas-sub .chip').forEach((c) => c.classList.toggle('activo', c.dataset.msub === st.sub));
+    $('#mesas-sub-plano').hidden = st.sub !== 'plano';
+    $('#mesas-sub-asignar').hidden = st.sub !== 'asignar';
+    if (st.sub === 'asignar') { sincronizar(); pintarAsignar(); }
+  });
 
   /* ---------- exportar ---------- */
   // Tarjetas de mesa para imprimir (frente con el número y vuelta con el QR de fotos)
