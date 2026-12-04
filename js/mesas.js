@@ -400,22 +400,22 @@ export function iniciarMesas({ db, esc, toast }) {
   const familiasAsisten = () => Object.entries(st.invitados).filter(([iid, inv]) => asistira(iid, inv));
 
   let sincronizando = false; let sincOtraVez = false;
-  const PALABRAS_COMUNES = new Set(['hijo', 'hija', 'esposo', 'esposa', 'prima', 'primo', 'tia', 'tio', 'familia', 'del', 'los', 'las', 'sobrina', 'sobrino', 'nino', 'nina']);
-  const fichas = (t) => new Set(norm(t).split(' ').filter((x) => x.length >= 3 && !PALABRAS_COMUNES.has(x)));
   // Mantiene /acomodo al día con las familias: agrega a quien se sume a una familia que asistirá, cambia el nombre
-  // de quien se renombre y quita a quien se saque de su familia. Respeta las mesas que ya estaban asignadas.
+  // de quien se renombre y quita a quien se saque. Solo se vincula por nombre exacto (nunca "por parecido") y
+  // respeta las mesas que ya estaban asignadas.
   async function sincronizar() {
     if (st.sub !== 'asignar' || cargados.size < 3 || !Object.keys(st.invitados).length) return; // solo al trabajar en "Asignar por familias"
     if (sincronizando) { sincOtraVez = true; return; }
     const cambios = {};
-    const reclamados = new Set(Object.entries(st.acomodo).filter(([, g]) => g.fam).map(([gid]) => gid));
+    // Vínculos "por parecido" de versiones anteriores (campo miembro): se deshacen, porque podían unir a dos personas distintas
+    const A = {};
+    Object.entries(st.acomodo).forEach(([gid, g]) => {
+      if (g.miembro) { cambios[`acomodo/${gid}/fam`] = null; cambios[`acomodo/${gid}/miembro`] = null; A[gid] = { ...g, fam: undefined, miembro: undefined }; } else A[gid] = g;
+    });
+    const reclamados = new Set(Object.entries(A).filter(([, g]) => g.fam).map(([gid]) => gid));
     const ligada = {}; // "familia|nombre del integrante" -> id en /acomodo
-    Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam) { ligada[`${g.fam}|${norm(g.nombre)}`] = gid; if (g.miembro) ligada[`${g.fam}|${norm(g.miembro)}`] = gid; } });
-    const mesasDeFam = {}; // mesas donde ya hay gente de cada familia
-    const anotarMesa = (iid, g) => { if (mesaValida(g)) (mesasDeFam[iid] = mesasDeFam[iid] || new Set()).add(g.mesa); };
-    Object.values(st.acomodo).forEach((g) => { if (g.fam) anotarMesa(g.fam, g); });
+    Object.entries(A).forEach(([gid, g]) => { if (g.fam) ligada[`${g.fam}|${norm(g.nombre)}`] = gid; });
     let nuevos = 0; let renombrados = 0; let quitados = 0;
-    const pendientes = []; // integrantes que aún no tienen lugar en /acomodo
     familiasAsisten().forEach(([iid, inv]) => {
       const nombres = miembrosDe(inv);
       const claves = new Set(nombres.map(norm));
@@ -423,32 +423,19 @@ export function iniciarMesas({ db, esc, toast }) {
       nombres.forEach((nombre) => {
         if (ligada[`${iid}|${norm(nombre)}`]) return;
         // ¿ya estaba en la lista de mesas (sin familia) con el mismo nombre? se vincula en vez de duplicar y conserva su mesa
-        const libre = Object.entries(st.acomodo).find(([gid, g]) => !g.fam && !reclamados.has(gid) && norm(g.nombre) === norm(nombre));
-        if (libre) { reclamados.add(libre[0]); cambios[`acomodo/${libre[0]}/fam`] = iid; ligada[`${iid}|${norm(nombre)}`] = libre[0]; anotarMesa(iid, libre[1]); return; }
+        const libre = Object.entries(A).find(([gid, g]) => !g.fam && !reclamados.has(gid) && norm(g.nombre) === norm(nombre));
+        if (libre) { reclamados.add(libre[0]); cambios[`acomodo/${libre[0]}/fam`] = iid; ligada[`${iid}|${norm(nombre)}`] = libre[0]; return; }
         faltan.push(nombre);
       });
       // Personas de esta familia que ya no están en su lista de integrantes
-      const sobran = Object.entries(st.acomodo).filter(([, g]) => g.fam === iid && !claves.has(norm(g.nombre)) && !(g.miembro && claves.has(norm(g.miembro))));
+      const sobran = Object.entries(A).filter(([, g]) => g.fam === iid && !claves.has(norm(g.nombre)));
       if (sobran.length === 1 && faltan.length === 1) { // un solo cambio de nombre: se conserva su mesa
-        cambios[`acomodo/${sobran[0][0]}/nombre`] = faltan[0]; cambios[`acomodo/${sobran[0][0]}/miembro`] = null; renombrados++;
+        cambios[`acomodo/${sobran[0][0]}/nombre`] = faltan[0]; renombrados++;
         return;
       }
       sobran.forEach(([gid]) => { cambios[`acomodo/${gid}`] = null; quitados++; });
-      faltan.forEach((nombre) => pendientes.push([iid, inv, nombre]));
+      faltan.forEach((nombre) => { cambios[`acomodo/${push(ref(db, 'acomodo')).key}`] = { nombre, mesa: '', orden: 0, fam: iid }; nuevos++; });
     });
-    // Nombres distintos pero casi seguro la misma persona (mismo apellido o nombre, sentada en una mesa de su familia y único candidato)
-    pendientes.slice().forEach((pe) => {
-      const [iid, inv, nombre] = pe;
-      const mesasFam = mesasDeFam[iid] || new Set();
-      const fich = new Set([...fichas(nombre), ...fichas(inv.nombre)]);
-      const cand = Object.entries(st.acomodo).filter(([gid, g]) => !g.fam && !reclamados.has(gid) && mesasFam.has(g.mesa) && [...fichas(g.nombre)].some((t) => fich.has(t)));
-      if (cand.length === 1) {
-        reclamados.add(cand[0][0]);
-        cambios[`acomodo/${cand[0][0]}/fam`] = iid; cambios[`acomodo/${cand[0][0]}/miembro`] = nombre;
-        pendientes.splice(pendientes.indexOf(pe), 1);
-      }
-    });
-    pendientes.forEach(([iid, , nombre]) => { cambios[`acomodo/${push(ref(db, 'acomodo')).key}`] = { nombre, mesa: '', orden: 0, fam: iid }; nuevos++; });
     if (Object.keys(cambios).length) {
       sincronizando = true;
       try {
@@ -464,7 +451,7 @@ export function iniciarMesas({ db, esc, toast }) {
     const validas = new Set();
     familiasAsisten().forEach(([iid, inv]) => {
       const claves = new Set(miembrosDe(inv).map(norm));
-      Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam === iid && (claves.has(norm(g.nombre)) || (g.miembro && claves.has(norm(g.miembro))))) validas.add(gid); });
+      Object.entries(st.acomodo).forEach(([gid, g]) => { if (g.fam === iid && !g.miembro && claves.has(norm(g.nombre))) validas.add(gid); });
     });
     return Object.entries(st.acomodo).filter(([gid]) => !validas.has(gid));
   }
@@ -477,9 +464,9 @@ export function iniciarMesas({ db, esc, toast }) {
       const nombres = miembrosDe(inv);
       const orden = new Map(nombres.map((n, i) => [norm(n), i]));
       const personas = (porFam[iid] || [])
-        .map(([gid, g]) => ({ gid, nombre: g.nombre, clave: norm(g.miembro || g.nombre), clave2: norm(g.nombre), mesa: mesaValida(g) ? g.mesa : '' }))
-        .filter((p) => orden.has(p.clave) || orden.has(p.clave2)) // solo quienes siguen en la familia
-        .sort((a, b) => (orden.get(a.clave) ?? orden.get(a.clave2) ?? 99) - (orden.get(b.clave) ?? orden.get(b.clave2) ?? 99));
+        .filter(([, g]) => !g.miembro && orden.has(norm(g.nombre))) // solo quienes siguen en la familia, por nombre exacto
+        .map(([gid, g]) => ({ gid, nombre: g.nombre, mesa: mesaValida(g) ? g.mesa : '' }))
+        .sort((a, b) => (orden.get(norm(a.nombre)) ?? 99) - (orden.get(norm(b.nombre)) ?? 99));
       const r = st.respuestas[iid];
       return { id: iid, nombre: inv.nombre, num: Number(inv.familia) || 0, lugares: Number(inv.personas) || nombres.length, nombres: nombres.length, confirmados: Number(r?.confirmados) || 0, personas };
     }).sort((a, b) => (a.num || 999) - (b.num || 999) || String(a.nombre).localeCompare(b.nombre));
