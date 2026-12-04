@@ -667,6 +667,29 @@ export function iniciarMesas({ db, esc, toast }) {
     if (await vaciar(gids, '¿Vaciar TODAS las mesas?')) st.sel.clear();
   });
 
+  // Descargar la lista de invitados (familias que asistirán) con su mesa y su silla; se abre en Excel
+  $('#as-descargar').addEventListener('click', () => {
+    const { lista } = familias();
+    const celda = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const filas = [['No. familia', 'Familia', 'Invitado', 'Mesa', 'Silla'].map(celda).join(',')];
+    let total = 0; let conMesa = 0;
+    lista.forEach((f) => {
+      f.personas.forEach((p) => {
+        const silla = p.mesa ? invitadosDe(p.mesa).findIndex(([gid]) => gid === p.gid) + 1 : '';
+        filas.push([f.num || '', f.nombre, p.nombre, p.mesa ? st.mesas[p.mesa].numero : 'Sin mesa', silla || ''].map(celda).join(','));
+        total++; if (p.mesa) conMesa++;
+      });
+    });
+    if (!total) { toast('Todavía no hay invitados para descargar'); return; }
+    const blob = new Blob([`\ufeff${filas.join('\r\n')}`], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `lista-invitados-mesas-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    toast(`Descargada: ${total} invitados (${conMesa} con mesa, ${total - conMesa} sin mesa)`);
+  });
+
   // Pestañas dentro de Mesas
   $('#mesas-sub').addEventListener('click', (e) => {
     const b = e.target.closest('[data-msub]'); if (!b) return;
