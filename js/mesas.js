@@ -8,7 +8,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 const TIPOS = {
-  rect: { nombre: 'Rectangular', plural: 'Rectangulares', cap: 10 },
+  rect: { nombre: 'Rectangular', plural: 'Rectangulares', cap: 12 },
   cuad: { nombre: 'Cuadrada', plural: 'Cuadradas', cap: 10 },
   red: { nombre: 'Redonda', plural: 'Redondas', cap: 10 },
 };
@@ -27,7 +27,7 @@ export function iniciarMesas({ db, esc, toast }) {
     subs.push(onValue(ref(db, ruta), (snap) => {
       st[clave] = snap.val() || {};
       cargados.add(clave);
-      if (cargados.size === 3) { pintar(); ajustarCapacidades(); sincronizar(); if (st.sub === 'asignar') pintarAsignar(); }
+      if (cargados.size === 3) { pintar(); ajustarCapacidades(); ajustarRect12(); sincronizar(); if (st.sub === 'asignar') pintarAsignar(); }
     }));
   });
 
@@ -35,7 +35,23 @@ export function iniciarMesas({ db, esc, toast }) {
   // Queda marcado en /salon/migraciones/capacidad10 para no volver a cambiar lo que ajustes a mano después.
   let migracion = null; // null = aún no se sabe; true/false = ya se hizo o no
   let migrando = false;
-  subs.push(onValue(ref(db, 'salon/migraciones/capacidad10'), (snap) => { migracion = !!snap.val(); ajustarCapacidades(); }));
+  subs.push(onValue(ref(db, 'salon/migraciones/capacidad10'), (snap) => { migracion = !!snap.val(); ajustarCapacidades(); ajustarRect12(); }));
+  // Ajuste único: las mesas rectangulares (son dos) pasan a 12 lugares; no se toca a nadie ya sentado.
+  let migracion12 = null;
+  subs.push(onValue(ref(db, 'salon/migraciones/rect12'), (snap) => { migracion12 = !!snap.val(); ajustarRect12(); }));
+  async function ajustarRect12() {
+    if (migrando || migracion12 !== false || migracion !== true || cargados.size < 3) return;
+    const cambios = { 'salon/migraciones/rect12': true };
+    let n = 0;
+    Object.entries(st.mesas).forEach(([mid, m]) => {
+      if (m.tipo === 'rect' && Number(m.capacidad) !== 12) { cambios[`mesas/${mid}/capacidad`] = 12; n++; }
+    });
+    migrando = true;
+    try {
+      await update(ref(db), cambios);
+      if (n) toast(`${n} mesas rectangulares ahora son de 12 lugares`);
+    } catch (err) { migracion12 = null; toast(`Error: ${err.code || err.message}`); } finally { migrando = false; }
+  }
   async function ajustarCapacidades() {
     if (migrando || migracion !== false || cargados.size < 3) return;
     const cambios = { 'salon/migraciones/capacidad10': true };
