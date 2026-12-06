@@ -290,6 +290,73 @@ export function iniciarMesas({ db, esc, toast }) {
     try { await update(ref(db), cambios); toast(`Listo: ${n} mesas con número nuevo`); } catch (err) { toast(`Error: ${err.code || err.message}`); }
   });
 
+
+  /* ---------- compartir el plano como imagen ---------- */
+  function dibujarPlano() {
+    const W = 1600, H = 1000, cq = W / 100;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fbf9f5'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#b9ad9a'; g.lineWidth = 4; g.strokeRect(2, 2, W - 4, H - 4);
+    const ax = W * 0.015, ay = H * 0.015, aw = W * 0.97, ah = H * 0.97;
+    const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+    const mezcla = (hex) => {
+      const m = /^#?([0-9a-f]{6})$/i.exec(hex || ''); const v = m ? parseInt(m[1], 16) : 0x3f6fb5;
+      const f = (n) => Math.round(n * 0.88 + 255 * 0.12);
+      return `rgb(${f(v >> 16)},${f((v >> 8) & 255)},${f(v & 255)})`;
+    };
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    Object.values(st.elementos).forEach((e) => {
+      const w = ((Number(e.w) || 10) / 100) * aw, h = ((Number(e.h) || 10) / 100) * ah;
+      const x = ax + ((Number(e.x) || 50) / 100) * aw - w / 2, y = ay + ((Number(e.y) || 50) / 100) * ah - h / 2;
+      g.fillStyle = mezcla(e.color); rr(x, y, w, h, cq * 0.6); g.fill();
+      g.fillStyle = '#fff'; g.font = `600 ${cq * 1.35}px sans-serif`;
+      String(e.nombre || '').split(/\s+/).reduce((ls, pal) => {
+        const u = ls[ls.length - 1];
+        if (u && g.measureText(`${u} ${pal}`).width < w - cq) ls[ls.length - 1] = `${u} ${pal}`; else ls.push(pal);
+        return ls;
+      }, []).forEach((l, i, a) => g.fillText(l, x + w / 2, y + h / 2 + (i - (a.length - 1) / 2) * cq * 1.6));
+    });
+    Object.entries(st.mesas).forEach(([mid, m]) => {
+      const n = invitadosDe(mid).length, cap = Number(m.capacidad) || 0;
+      const bw = (m.tipo === 'rect' ? 12 : 4.6) * cq, bh = (m.tipo === 'rect' ? 3.6 : 4.6) * cq;
+      const cx = ax + ((Number(m.x) || 50) / 100) * aw, cy = ay + ((Number(m.y) || 50) / 100) * ah;
+      g.save(); g.translate(cx, cy); if (m.girada) g.rotate(Math.PI / 2);
+      puntosSillas(m).forEach(([px, py], i) => {
+        g.beginPath(); g.arc(-bw / 2 + (px / 100) * bw, -bh / 2 + (py / 100) * bh, cq * 0.5, 0, Math.PI * 2);
+        g.fillStyle = i < n ? '#1f3557' : '#fff'; g.fill();
+        g.lineWidth = 2; g.strokeStyle = i < n ? '#1f3557' : '#c9bfae'; g.stroke();
+      });
+      g.fillStyle = n > cap ? '#f8e6e4' : n === cap ? '#e5f4e9' : '#fff';
+      g.strokeStyle = n > cap ? '#b0473f' : n === cap ? '#2f8a4c' : '#b9ad9a'; g.lineWidth = 4;
+      g.setLineDash(n === 0 ? [10, 6] : []);
+      if (m.tipo === 'red') { g.beginPath(); g.arc(0, 0, bw / 2, 0, Math.PI * 2); } else rr(-bw / 2, -bh / 2, bw, bh, cq * 0.5);
+      g.fill(); g.stroke(); g.setLineDash([]);
+      if (m.girada) g.rotate(-Math.PI / 2);
+      g.fillStyle = '#2b2a28'; g.font = `700 ${cq * 1.45}px sans-serif`; g.fillText(String(m.numero), 0, -cq * 0.45);
+      g.fillStyle = '#77716b'; g.font = `${cq * 0.95}px sans-serif`; g.fillText(`${n}/${cap}`, 0, cq * 0.75);
+      g.restore();
+    });
+    return c;
+  }
+  $('#compartir-plano').addEventListener('click', async () => {
+    try {
+      const lienzo = dibujarPlano();
+      const blob = await new Promise((ok) => lienzo.toBlob(ok, 'image/png'));
+      if (!blob) throw new Error('no se pudo crear la imagen');
+      const archivo = new File([blob], 'plano-mesas.png', { type: 'image/png' });
+      if (navigator.canShare && navigator.canShare({ files: [archivo] })) {
+        try { await navigator.share({ files: [archivo], title: 'Plano de mesas' }); } catch (err) { if (err.name !== 'AbortError') throw err; }
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a'); a.href = url; a.download = 'plano-mesas.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast('Plano descargado como imagen');
+    } catch (err) { toast(`Error: ${err.message}`); }
+  });
+
   /* ---------- nueva mesa / nuevo elemento ---------- */
   $('#btn-nueva-mesa').addEventListener('click', async () => {
     const tipo = $('#nueva-mesa-tipo').value;
