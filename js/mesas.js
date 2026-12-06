@@ -146,6 +146,7 @@ export function iniciarMesas({ db, esc, toast }) {
       </table>`;
 
     $('#salon').classList.toggle('moviendo', st.mover);
+    if (!st.mover && cajaQuien) cajaQuien.hidden = true;
 
     $('#salon-elementos').innerHTML = Object.entries(st.elementos).map(([eid, e]) => `
       <div class="elem" data-elem="${esc(eid)}" role="button" tabindex="0"
@@ -250,7 +251,6 @@ export function iniciarMesas({ db, esc, toast }) {
     if (!arrastre) return;
     const { ruta, cambios } = arrastre;
     arrastre = null;
-    if (cajaQuien) cajaQuien.hidden = true;
     if (cambios) await update(ref(db, ruta), cambios);
   };
   salon.addEventListener('pointerup', soltar);
@@ -269,6 +269,7 @@ export function iniciarMesas({ db, esc, toast }) {
       ? '<i class="fa-solid fa-check"></i> Listo'
       : '<i class="fa-solid fa-up-down-left-right"></i> Mover y acomodar';
     $('#salon').classList.toggle('moviendo', st.mover);
+    if (!st.mover && cajaQuien) cajaQuien.hidden = true;
   });
 
   /* ---------- nueva mesa / nuevo elemento ---------- */
