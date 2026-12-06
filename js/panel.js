@@ -6,7 +6,7 @@ import {
 import {
   getDatabase, ref, onValue, set, update, remove, serverTimestamp,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
-import { iniciarMesas } from './mesas.js?v=13';
+import { iniciarMesas } from './mesas.js?v=15';
 import { iniciarGastos } from './gastos.js?v=3';
 import { iniciarCalculadora } from './calculadora.js?v=10';
 import { iniciarFotos } from './fotos.js?v=1';

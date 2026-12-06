@@ -146,6 +146,7 @@ export function iniciarMesas({ db, esc, toast }) {
       </table>`;
 
     $('#salon').classList.toggle('moviendo', st.mover);
+    if (!st.mover && cajaQuien) cajaQuien.hidden = true;
 
     $('#salon-elementos').innerHTML = Object.entries(st.elementos).map(([eid, e]) => `
       <div class="elem" data-elem="${esc(eid)}" role="button" tabindex="0"
@@ -214,7 +215,20 @@ export function iniciarMesas({ db, esc, toast }) {
       x0: caja.left,
       y0: caja.top,
     };
+    if (pieza.dataset.mesa && !tam) mostrarQuien(pieza.dataset.mesa);
   });
+
+  // Recuadro fijo arriba con quién está sentado en la mesa que se está moviendo
+  let cajaQuien = null;
+  function mostrarQuien(mid) {
+    const m = st.mesas[mid]; if (!m) return;
+    const gente = invitadosDe(mid);
+    if (!cajaQuien) { cajaQuien = document.createElement('div'); cajaQuien.className = 'mover-quien'; document.body.appendChild(cajaQuien); }
+    const cap = Number(m.capacidad) || 0;
+    cajaQuien.innerHTML = `<b>Mesa ${esc(m.numero)} · ${gente.length}/${cap}</b>` +
+      (gente.length ? `<ol>${gente.map(([, g]) => `<li>${esc(g.nombre)}</li>`).join('')}</ol>` : '<p>Sin personas asignadas</p>');
+    cajaQuien.hidden = false;
+  }
   salon.addEventListener('pointermove', (e) => {
     if (!arrastre) return;
     const { area, pieza } = arrastre;
@@ -255,6 +269,7 @@ export function iniciarMesas({ db, esc, toast }) {
       ? '<i class="fa-solid fa-check"></i> Listo'
       : '<i class="fa-solid fa-up-down-left-right"></i> Mover y acomodar';
     $('#salon').classList.toggle('moviendo', st.mover);
+    if (!st.mover && cajaQuien) cajaQuien.hidden = true;
   });
 
   /* ---------- nueva mesa / nuevo elemento ---------- */
