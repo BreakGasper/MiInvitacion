@@ -783,3 +783,11 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 #dlg-sillas .dlg-botones { flex-wrap: wrap; }
 #as-vaciar { color: #a33; }
 .as-extra { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; padding: 10px 12px; border-radius: 10px; background: #fdf1ec; border: 1px solid #efc9bd; font-size: 13px; color: #7a3b2c; }
+
+/* Recuadro con quién está en la mesa que se mueve */
+.mover-quien{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:60;width:min(92vw,420px);max-height:34vh;overflow:auto;background:rgba(30,24,20,.94);color:#fff;border-radius:12px;padding:8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.35);pointer-events:none;font-size:.85rem}
+.mover-quien[hidden]{display:none}
+.mover-quien b{display:block;margin-bottom:4px}
+.mover-quien ol{margin:0;padding-left:20px;columns:2;column-gap:16px}
+.mover-quien li{break-inside:avoid;padding:1px 0}
+.mover-quien p{margin:0;opacity:.8}

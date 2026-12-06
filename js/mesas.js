@@ -214,7 +214,20 @@ export function iniciarMesas({ db, esc, toast }) {
       x0: caja.left,
       y0: caja.top,
     };
+    if (pieza.dataset.mesa && !tam) mostrarQuien(pieza.dataset.mesa);
   });
+
+  // Recuadro fijo arriba con quién está sentado en la mesa que se está moviendo
+  let cajaQuien = null;
+  function mostrarQuien(mid) {
+    const m = st.mesas[mid]; if (!m) return;
+    const gente = invitadosDe(mid);
+    if (!cajaQuien) { cajaQuien = document.createElement('div'); cajaQuien.className = 'mover-quien'; document.body.appendChild(cajaQuien); }
+    const cap = Number(m.capacidad) || 0;
+    cajaQuien.innerHTML = `<b>Mesa ${esc(m.numero)} · ${gente.length}/${cap}</b>` +
+      (gente.length ? `<ol>${gente.map(([, g]) => `<li>${esc(g.nombre)}</li>`).join('')}</ol>` : '<p>Sin personas asignadas</p>');
+    cajaQuien.hidden = false;
+  }
   salon.addEventListener('pointermove', (e) => {
     if (!arrastre) return;
     const { area, pieza } = arrastre;
@@ -237,6 +250,7 @@ export function iniciarMesas({ db, esc, toast }) {
     if (!arrastre) return;
     const { ruta, cambios } = arrastre;
     arrastre = null;
+    if (cajaQuien) cajaQuien.hidden = true;
     if (cambios) await update(ref(db, ruta), cambios);
   };
   salon.addEventListener('pointerup', soltar);
