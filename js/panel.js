@@ -485,7 +485,8 @@ $('#filtros').addEventListener('click', (e) => {
   pintar();
 });
 
-$('#compartir-general').addEventListener('click', () => {
+// Invitación en general (sin enlace personal). Con las confirmaciones cerradas el mensaje no pide confirmar.
+async function compartirGeneral() {
   const texto = [
     '💌 ¡Nos casamos!',
     '',
@@ -494,12 +495,17 @@ $('#compartir-general').addEventListener('click', () => {
     'Aquí está la invitación:',
     SITIO,
     '',
-    C.confirmacion.fechaLimite
+    C.confirmacion.cerrada !== true && C.confirmacion.fechaLimite
       ? `Por favor confirma tu asistencia antes del ${fechaLarga(C.confirmacion.fechaLimite, false)}. ¡Te esperamos!`
       : '¡Te esperamos!',
   ].join('\n');
+  if (navigator.share) {
+    try { await navigator.share({ text: texto }); return; } catch (err) { if (err.name === 'AbortError') return; }
+  }
   window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
-});
+}
+$('#compartir-general').addEventListener('click', compartirGeneral);
+$('#compartir-general-pases').addEventListener('click', compartirGeneral);
 
 /* ---------- editor ---------- */
 const dlg = $('#dlg-pase');
