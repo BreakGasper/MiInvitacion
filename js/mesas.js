@@ -430,12 +430,21 @@ export function iniciarMesas({ db, esc, toast }) {
   $('#form-mesa').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = e.currentTarget;
-    await update(ref(db, `mesas/${st.abierta}`), {
-      numero: Number(f.numero.value) || st.mesas[st.abierta].numero,
-      tipo: f.tipo.value,
-      capacidad: limitar(Number(f.capacidad.value) || 1, 1, 30),
-      girada: f.girada.checked,
-    });
+    const actual = st.mesas[st.abierta];
+    const numero = Number(f.numero.value) || actual.numero;
+    const cambios = {
+      [`mesas/${st.abierta}/numero`]: numero,
+      [`mesas/${st.abierta}/tipo`]: f.tipo.value,
+      [`mesas/${st.abierta}/capacidad`]: limitar(Number(f.capacidad.value) || 1, 1, 30),
+      [`mesas/${st.abierta}/girada`]: f.girada.checked,
+    };
+    // Si el número ya lo tiene otra mesa, se intercambian (solo cambia el número; las personas no se mueven).
+    const otra = Object.entries(st.mesas).find(([id, m]) => id !== st.abierta && Number(m.numero) === numero);
+    if (otra && numero !== Number(actual.numero)) {
+      if (!confirm(`La mesa ${numero} ya existe. ¿Intercambiar números? La mesa ${actual.numero} pasará a ser la ${numero} y la ${numero} pasará a ser la ${actual.numero}. Las personas no cambian de mesa ni de silla.`)) return;
+      cambios[`mesas/${otra[0]}/numero`] = actual.numero;
+    }
+    await update(ref(db), cambios);
     toast('Mesa guardada');
   });
   $('#form-mesa').tipo.addEventListener('change', (e) => { $('#form-mesa').capacidad.value = TIPOS[e.target.value].cap; });
