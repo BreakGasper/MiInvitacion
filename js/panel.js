@@ -8,6 +8,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 import { iniciarMesas } from './mesas.js?v=23';
 import { iniciarGastos } from './gastos.js?v=3';
+import { iniciarSobres } from './sobres.js?v=1';
 import { iniciarCalculadora } from './calculadora.js?v=10';
 import { iniciarFotos } from './fotos.js?v=1';
 import { iniciarPendientes } from './pendientes.js?v=2';
@@ -138,7 +139,7 @@ onAuthStateChanged(auth, (u) => {
       if (cargados.size === NODOS.length) {
         pintar();
         vista('panel');
-        if (!st.mesasListas) { st.mesasListas = true; iniciarMesas({ db, esc, toast }); iniciarGastos({ db, esc, toast }); iniciarCalculadora({ db, esc, toast }); iniciarFotos({ db, esc, toast }); iniciarPendientes({ db, esc, toast }); iniciarItinerario({ db, esc, toast }); iniciarCuentas({ db, esc, toast }); }
+        if (!st.mesasListas) { st.mesasListas = true; iniciarMesas({ db, esc, toast }); iniciarGastos({ db, esc, toast }); iniciarSobres({ db, esc, toast }); iniciarCalculadora({ db, esc, toast }); iniciarFotos({ db, esc, toast }); iniciarPendientes({ db, esc, toast }); iniciarItinerario({ db, esc, toast }); iniciarCuentas({ db, esc, toast }); }
       }
     }, () => {
       $('#login-error').textContent = `La cuenta ${u.email} no tiene permiso para ver este panel.`;
