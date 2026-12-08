@@ -272,21 +272,21 @@ export function iniciarMesas({ db, esc, toast }) {
     if (!st.mover && cajaQuien) cajaQuien.hidden = true;
   });
 
-  // Renumera las mesas en orden visual (por columnas: de arriba a abajo, columna por columna de derecha a izquierda).
+  // Renumera las mesas en orden visual (en horizontal: fila por fila, de arriba a abajo y de izquierda a derecha).
   // Solo cambia el campo "numero": las personas siguen ligadas a la mesa (por id), así que ni su mesa ni su silla se mueven.
   $('#btn-renumerar').addEventListener('click', async () => {
     const todas = Object.entries(st.mesas).map(([id, m]) => ({ id, m, x: Number(m.x) || 0, y: Number(m.y) || 0 }));
     if (!todas.length) { toast('No hay mesas'); return; }
     // Las rectangulares van primero (1 y 2, de arriba a abajo); el resto sigue fila por fila.
     const rect = todas.filter((t) => t.m.tipo === 'rect').sort((a, b) => a.y - b.y || a.x - b.x);
-    const lista = todas.filter((t) => t.m.tipo !== 'rect').sort((a, b) => b.x - a.x);
-    const cols = []; let col = null;
-    lista.forEach((t) => { if (!col || col.x0 - t.x > 8) { col = { x0: t.x, t: [] }; cols.push(col); } col.t.push(t); });
-    const orden = [...rect, ...cols.flatMap((c) => c.t.sort((a, b) => a.y - b.y))];
+    const lista = todas.filter((t) => t.m.tipo !== 'rect').sort((a, b) => a.y - b.y);
+    const filas = []; let fila = null;
+    lista.forEach((t) => { if (!fila || t.y - fila.y0 > 6) { fila = { y0: t.y, t: [] }; filas.push(fila); } fila.t.push(t); });
+    const orden = [...rect, ...filas.flatMap((f) => f.t.sort((a, b) => a.x - b.x))];
     const cambios = {}; let n = 0;
     orden.forEach((t, i) => { if (Number(t.m.numero) !== i + 1) { cambios[`mesas/${t.id}/numero`] = i + 1; n++; } });
     if (!n) { toast('Las mesas ya están numeradas en orden'); return; }
-    if (!confirm(`Se renumerarán ${orden.length} mesas del 1 al ${orden.length}: las rectangulares quedan como 1 y 2 y las demás van por columnas: de arriba a abajo, empezando por la columna de la derecha hacia la izquierda. Las personas no cambian de mesa ni de silla. ¿Continuar?`)) return;
+    if (!confirm(`Se renumerarán ${orden.length} mesas del 1 al ${orden.length}: las rectangulares quedan como 1 y 2 y las demás van en horizontal: fila por fila, de arriba a abajo y de izquierda a derecha. Las personas no cambian de mesa ni de silla. ¿Continuar?`)) return;
     try { await update(ref(db), cambios); toast(`Listo: ${n} mesas con número nuevo`); } catch (err) { toast(`Error: ${err.code || err.message}`); }
   });
 
