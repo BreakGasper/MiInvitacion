@@ -791,3 +791,9 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 .mover-quien ol{margin:0;padding-left:20px;columns:2;column-gap:16px}
 .mover-quien li{break-inside:avoid;padding:1px 0}
 .mover-quien p{margin:0;opacity:.8}
+
+/* Gastos › Sobres */
+.sobre-check { display: flex; align-items: center; gap: 10px; padding: 12px; border: 2px dashed #c9bfae; border-radius: 12px; cursor: pointer; font-weight: 600; background: #fff; min-height: 48px; }
+.sobre-check input { width: 22px; height: 22px; accent-color: var(--si); flex: none; }
+.sobre-check.activo { border: 2px solid var(--si); background: var(--si-f); color: var(--si); }
+.pase.sobre.si { border-left-color: var(--si); }
