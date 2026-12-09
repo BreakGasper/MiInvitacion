@@ -18,27 +18,35 @@ export function iniciarSobres({ db, esc, toast }) {
     .filter(([, p]) => (Number(p.total) || 0) > 0)
     .sort(([, a], [, b]) => (a.orden ?? 0) - (b.orden ?? 0) || String(a.nombre).localeCompare(b.nombre));
   const liquidado = (pid) => (Number(st.proveedores[pid]?.total) || 0) > 0 && (Number(st.proveedores[pid].total) || 0) - pagadoDe(pid) <= 0;
-  const aparto = (pid) => liquidado(pid) || st.sobres[pid]?.apartado === true;
+  const faltaDe = (pid) => Math.max(0, (Number(st.proveedores[pid]?.total) || 0) - pagadoDe(pid));
+  const aparto = (pid) => !liquidado(pid) && st.sobres[pid]?.apartado === true;
+  const montoApartado = (pid) => (st.sobres[pid]?.monto != null ? Number(st.sobres[pid].monto) : faltaDe(pid));
 
   function pintar() {
     const todos = lista();
+    const pagados = todos.filter(([pid]) => liquidado(pid));
     const apartados = todos.filter(([pid]) => aparto(pid));
-    const sumTotal = (arr) => arr.reduce((s, [, p]) => s + (Number(p.total) || 0), 0);
-    const total = sumTotal(todos), ya = sumTotal(apartados), falta = total - ya;
+    const sin = todos.filter(([pid]) => !liquidado(pid) && !aparto(pid));
+    const sum = (arr, f) => arr.reduce((s, [pid, p]) => s + f(pid, p), 0);
+    const total = sum(todos, (_, p) => Number(p.total) || 0);
+    const ya = sum(apartados, (pid) => montoApartado(pid));
+    const falta = sum(sin, (pid) => faltaDe(pid));
+    const pag = sum(pagados, (_, p) => Number(p.total) || 0);
     $('#sobres-resumen').innerHTML = `
       <div class="dato"><div class="dato-n">${dinero(total)}</div><div class="dato-t">Costo total · ${todos.length} proveedores</div></div>
-      <div class="dato si"><div class="dato-n">${dinero(ya)}</div><div class="dato-t">Ya apartado en sobres (${apartados.length})</div>
-        <div class="barra-prog"><span style="width:${pct(ya, total)}%"></span></div></div>
-      <div class="dato no"><div class="dato-n">${dinero(falta)}</div><div class="dato-t">Falta apartar (${todos.length - apartados.length})</div></div>`;
+      <div class="dato si"><div class="dato-n">${dinero(pag)}</div><div class="dato-t">Ya pagados (${pagados.length})</div></div>
+      <div class="dato azul"><div class="dato-n">${dinero(ya)}</div><div class="dato-t">Ya apartado en sobres (${apartados.length})</div>
+        <div class="barra-prog"><span style="width:${pct(ya, ya + falta)}%"></span></div></div>
+      <div class="dato no"><div class="dato-n">${dinero(falta)}</div><div class="dato-t">Falta apartar (${sin.length})</div></div>`;
 
-    const vis = todos.filter(([pid]) => st.filtro === 'todos' || (st.filtro === 'si' ? aparto(pid) : !aparto(pid)));
+    const vis = todos.filter(([pid]) => st.filtro === 'todos' || (st.filtro === 'si' ? aparto(pid) : st.filtro === 'pag' ? liquidado(pid) : (!aparto(pid) && !liquidado(pid))));
     $('#sobres-conteo').textContent = `${vis.length} de ${todos.length} proveedores`;
     $('#sobres-lista').innerHTML = vis.length ? vis.map(([pid, p]) => {
-      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liq = liquidado(pid), yaPagado = liq || si;
+      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liq = liquidado(pid);
       return `
-      <article class="pase gasto sobre ${si ? 'si' : 'no'}">
+      <article class="pase gasto sobre ${liq ? 'si' : si ? 'ap' : 'no'}">
         <div>
-          <div class="pase-nombre">${esc(p.nombre)} ${yaPagado ? '<span class="etq si"><i class="fa-solid fa-circle-check"></i> Ya pagado</span>' : ''}</div>
+          <div class="pase-nombre">${esc(p.nombre)} ${liq ? '<span class="etq si"><i class="fa-solid fa-circle-check"></i> Ya pagado</span>' : ''}</div>
           ${p.descripcion ? `<div class="pase-det">${esc(p.descripcion)}</div>` : ''}
           <div class="pase-meta">
             ${p.padrino ? `<span><i class="fa-solid fa-hand-holding-heart"></i> ${esc(p.padrino)}</span>` : ''}
@@ -46,11 +54,11 @@ export function iniciarSobres({ db, esc, toast }) {
           </div>
         </div>
         <div class="gasto-total">${dinero(t)}</div>
-        <div class="pase-det">Pagado: <b>${dinero(pagado)}</b> · ${yaPagado ? '<b>Ya pagado</b>' : `Falta pagar: <b>${dinero(t - pagado)}</b>`}</div>
-        <label class="sobre-check ${si ? 'activo' : ''} ${liq ? 'pagado' : ''}" ${liq ? 'style="opacity:.85;cursor:default"' : ''}>
-          <input type="checkbox" data-sobre="${esc(pid)}" ${si ? 'checked' : ''} ${liq ? 'disabled' : ''}>
-          <span><i class="fa-solid ${si ? 'fa-envelope-circle-check' : 'fa-envelope'}"></i>
-            ${liq ? 'Ya pagado' : si ? `Sobre apartado${st.sobres[pid]?.fecha ? ` · ${esc(fechaTxt(st.sobres[pid].fecha))}` : ''}` : 'Sobre sin apartar'}</span>
+        <div class="pase-det">Pagado: <b>${dinero(pagado)}</b> · ${liq ? '<b>Ya pagado</b>' : `Falta pagar: <b>${dinero(t - pagado)}</b>`}</div>
+        <label class="sobre-check ${si || liq ? 'activo' : ''} ${liq ? 'pagado' : ''}" ${liq ? 'style="opacity:.85;cursor:default"' : ''}>
+          <input type="checkbox" data-sobre="${esc(pid)}" ${si || liq ? 'checked' : ''} ${liq ? 'disabled' : ''}>
+          <span><i class="fa-solid ${si || liq ? 'fa-envelope-circle-check' : 'fa-envelope'}"></i>
+            ${liq ? 'Ya pagado' : si ? `Sobre apartado${st.sobres[pid]?.fecha ? ` · ${esc(fechaTxt(st.sobres[pid].fecha))}` : ''}<br><b>Se apartó: ${dinero(montoApartado(pid))}</b>` : 'Sobre sin apartar'}</span>
         </label>
       </article>`;
     }).join('') : '<p class="vacio">No hay proveedores con ese filtro.</p>';
@@ -60,7 +68,7 @@ export function iniciarSobres({ db, esc, toast }) {
     const c = e.target.closest('[data-sobre]'); if (!c) return;
     const pid = c.dataset.sobre;
     try {
-      if (c.checked) await set(ref(db, `gastos/sobres/${pid}`), { apartado: true, fecha: hoy() });
+      if (c.checked) await set(ref(db, `gastos/sobres/${pid}`), { apartado: true, fecha: hoy(), monto: faltaDe(pid) });
       else await remove(ref(db, `gastos/sobres/${pid}`));
     } catch (err) { toast(`Error: ${err.code || err.message}`); c.checked = !c.checked; }
   });
