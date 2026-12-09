@@ -799,4 +799,7 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 .sobre-check.activo input { accent-color: var(--azul); }
 .sobre-check.activo.pagado { border-color: var(--si); background: var(--si-f); color: var(--si); }
 .sobre-check.activo.pagado input { accent-color: var(--si); }
-.pase.sobre.si { border-left-color: var(--azul); }
+.pase.sobre.si { border-left-color: var(--si); }
+
+.pase.sobre.ap { border-left-color: var(--azul); }
+.dato.azul .dato-n { color: var(--azul); }
