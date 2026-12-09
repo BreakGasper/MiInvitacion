@@ -33,11 +33,11 @@ export function iniciarSobres({ db, esc, toast }) {
     const vis = todos.filter(([pid]) => st.filtro === 'todos' || (st.filtro === 'si' ? aparto(pid) : !aparto(pid)));
     $('#sobres-conteo').textContent = `${vis.length} de ${todos.length} proveedores`;
     $('#sobres-lista').innerHTML = vis.length ? vis.map(([pid, p]) => {
-      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liquidado = t - pagado <= 0;
+      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liquidado = t - pagado <= 0, yaPagado = liquidado || si;
       return `
       <article class="pase gasto sobre ${si ? 'si' : 'no'}">
         <div>
-          <div class="pase-nombre">${esc(p.nombre)} ${liquidado ? '<span class="etq si"><i class="fa-solid fa-circle-check"></i> Pagado</span>' : ''}</div>
+          <div class="pase-nombre">${esc(p.nombre)} ${yaPagado ? '<span class="etq si"><i class="fa-solid fa-circle-check"></i> Ya pagado</span>' : ''}</div>
           ${p.descripcion ? `<div class="pase-det">${esc(p.descripcion)}</div>` : ''}
           <div class="pase-meta">
             ${p.padrino ? `<span><i class="fa-solid fa-hand-holding-heart"></i> ${esc(p.padrino)}</span>` : ''}
@@ -45,7 +45,7 @@ export function iniciarSobres({ db, esc, toast }) {
           </div>
         </div>
         <div class="gasto-total">${dinero(t)}</div>
-        <div class="pase-det">Pagado: <b>${dinero(pagado)}</b> · ${liquidado ? '<b>Pagado completo</b>' : `Falta pagar: <b>${dinero(t - pagado)}</b>`}</div>
+        <div class="pase-det">Pagado: <b>${dinero(pagado)}</b> · ${yaPagado ? '<b>Ya pagado</b>' : `Falta pagar: <b>${dinero(t - pagado)}</b>`}</div>
         <label class="sobre-check ${si ? 'activo' : ''}">
           <input type="checkbox" data-sobre="${esc(pid)}" ${si ? 'checked' : ''}>
           <span><i class="fa-solid ${si ? 'fa-envelope-circle-check' : 'fa-envelope'}"></i>
