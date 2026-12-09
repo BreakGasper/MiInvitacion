@@ -17,7 +17,8 @@ export function iniciarSobres({ db, esc, toast }) {
   const lista = () => Object.entries(st.proveedores)
     .filter(([, p]) => (Number(p.total) || 0) > 0)
     .sort(([, a], [, b]) => (a.orden ?? 0) - (b.orden ?? 0) || String(a.nombre).localeCompare(b.nombre));
-  const aparto = (pid) => st.sobres[pid]?.apartado === true;
+  const liquidado = (pid) => (Number(st.proveedores[pid]?.total) || 0) > 0 && (Number(st.proveedores[pid].total) || 0) - pagadoDe(pid) <= 0;
+  const aparto = (pid) => liquidado(pid) || st.sobres[pid]?.apartado === true;
 
   function pintar() {
     const todos = lista();
@@ -33,7 +34,7 @@ export function iniciarSobres({ db, esc, toast }) {
     const vis = todos.filter(([pid]) => st.filtro === 'todos' || (st.filtro === 'si' ? aparto(pid) : !aparto(pid)));
     $('#sobres-conteo').textContent = `${vis.length} de ${todos.length} proveedores`;
     $('#sobres-lista').innerHTML = vis.length ? vis.map(([pid, p]) => {
-      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liquidado = t - pagado <= 0, yaPagado = liquidado || si;
+      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liq = liquidado(pid), yaPagado = liq || si;
       return `
       <article class="pase gasto sobre ${si ? 'si' : 'no'}">
         <div>
@@ -46,10 +47,10 @@ export function iniciarSobres({ db, esc, toast }) {
         </div>
         <div class="gasto-total">${dinero(t)}</div>
         <div class="pase-det">Pagado: <b>${dinero(pagado)}</b> · ${yaPagado ? '<b>Ya pagado</b>' : `Falta pagar: <b>${dinero(t - pagado)}</b>`}</div>
-        <label class="sobre-check ${si ? 'activo' : ''}">
-          <input type="checkbox" data-sobre="${esc(pid)}" ${si ? 'checked' : ''}>
+        <label class="sobre-check ${si ? 'activo' : ''}" ${liq ? 'style="opacity:.85;cursor:default"' : ''}>
+          <input type="checkbox" data-sobre="${esc(pid)}" ${si ? 'checked' : ''} ${liq ? 'disabled' : ''}>
           <span><i class="fa-solid ${si ? 'fa-envelope-circle-check' : 'fa-envelope'}"></i>
-            ${si ? `Sobre apartado${st.sobres[pid]?.fecha ? ` · ${esc(fechaTxt(st.sobres[pid].fecha))}` : ''}` : 'Sobre sin apartar'}</span>
+            ${liq ? 'Ya pagado' : si ? `Sobre apartado${st.sobres[pid]?.fecha ? ` · ${esc(fechaTxt(st.sobres[pid].fecha))}` : ''}` : 'Sobre sin apartar'}</span>
         </label>
       </article>`;
     }).join('') : '<p class="vacio">No hay proveedores con ese filtro.</p>';
