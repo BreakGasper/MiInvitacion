@@ -47,7 +47,7 @@ export function iniciarSobres({ db, esc, toast }) {
         </div>
         <div class="gasto-total">${dinero(t)}</div>
         <div class="pase-det">Pagado: <b>${dinero(pagado)}</b> · ${yaPagado ? '<b>Ya pagado</b>' : `Falta pagar: <b>${dinero(t - pagado)}</b>`}</div>
-        <label class="sobre-check ${si ? 'activo' : ''}" ${liq ? 'style="opacity:.85;cursor:default"' : ''}>
+        <label class="sobre-check ${si ? 'activo' : ''} ${liq ? 'pagado' : ''}" ${liq ? 'style="opacity:.85;cursor:default"' : ''}>
           <input type="checkbox" data-sobre="${esc(pid)}" ${si ? 'checked' : ''} ${liq ? 'disabled' : ''}>
           <span><i class="fa-solid ${si ? 'fa-envelope-circle-check' : 'fa-envelope'}"></i>
             ${liq ? 'Ya pagado' : si ? `Sobre apartado${st.sobres[pid]?.fecha ? ` · ${esc(fechaTxt(st.sobres[pid].fecha))}` : ''}` : 'Sobre sin apartar'}</span>

@@ -795,5 +795,8 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 /* Gastos › Sobres */
 .sobre-check { display: flex; align-items: center; gap: 10px; padding: 12px; border: 2px dashed #c9bfae; border-radius: 12px; cursor: pointer; font-weight: 600; background: #fff; min-height: 48px; }
 .sobre-check input { width: 22px; height: 22px; accent-color: var(--si); flex: none; }
-.sobre-check.activo { border: 2px solid var(--si); background: var(--si-f); color: var(--si); }
-.pase.sobre.si { border-left-color: var(--si); }
+.sobre-check.activo { border: 2px solid var(--azul); background: #e8eef7; color: var(--azul); }
+.sobre-check.activo input { accent-color: var(--azul); }
+.sobre-check.activo.pagado { border-color: var(--si); background: var(--si-f); color: var(--si); }
+.sobre-check.activo.pagado input { accent-color: var(--si); }
+.pase.sobre.si { border-left-color: var(--azul); }
