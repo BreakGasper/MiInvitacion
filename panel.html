@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=MonteCarlo&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
-  <link rel="stylesheet" href="css/panel.css?v=49">
+  <link rel="stylesheet" href="css/panel.css?v=50">
 </head>
 <body>
   <header class="barra">
@@ -83,21 +83,20 @@
       <div class="it-sub" id="it-sub">
         <button type="button" class="chip activo" data-sub="prog"><i class="fa-solid fa-clock"></i> Programa</button>
         <button type="button" class="chip" data-sub="can"><i class="fa-solid fa-music"></i> Canciones</button>
+        <button type="button" class="chip" data-sub="mar"><i class="fa-solid fa-guitar"></i> Canciones de mariachi</button>
       </div>
       <div id="it-sub-prog">
       <section class="caja">
         <div class="mesas-barra">
           <h2 class="caja-t">Itinerario de la boda</h2>
           <div class="acciones it-acciones">
-            <button type="button" class="b b-sec" id="it-plantilla"><i class="fa-solid fa-wand-magic-sparkles"></i> Plantilla</button>
-            <button type="button" class="b b-sec" id="it-mover"><i class="fa-solid fa-arrows-left-right"></i> Mover horarios</button>
+            <button type="button" class="b b-sec" id="it-plantilla"><i class="fa-solid fa-wand-magic-sparkles"></i> Cargar lista</button>
             <button type="button" class="b b-sec" id="it-compartir"><i class="fa-brands fa-whatsapp"></i> Compartir</button>
             <button type="button" class="b b-sec b-peligro" id="it-vaciar"><i class="fa-solid fa-trash"></i> Vaciar</button>
           </div>
         </div>
-        <p class="ayuda">Agrega cada momento con su hora y su canción (entradas de los papás, vals, brindis…). Se ordena solo por hora. Toca ✏️ para añadir enlace y notas, y marca ✔ lo que ya pasó.</p>
+        <p class="ayuda">Agrega cada momento con su canción, en el orden en que van. Toca ✏️ para añadir enlace y notas, y marca ✔ lo que ya pasó.</p>
         <form class="it-nuevo" id="it-nuevo">
-          <input type="time" name="hora" value="18:30" required aria-label="Hora">
           <input name="momento" maxlength="80" placeholder="Momento (ej. Vals de los novios)" required aria-label="Momento" autocomplete="off">
           <input name="cancion" maxlength="120" placeholder="Canción (opcional)" aria-label="Canción" autocomplete="off">
           <button type="submit" class="b b-pri" aria-label="Agregar momento"><i class="fa-solid fa-plus"></i> Agregar</button>
@@ -112,6 +111,15 @@
         </div>
       </section>
       <section class="caja" id="it-lista"></section>
+      </div>
+
+      <!-- Canciones de mariachi: lista aparte del itinerario -->
+      <div id="it-sub-mar" hidden>
+        <section class="caja">
+          <h2 class="caja-t">Canciones de mariachi</h2>
+          <p class="ayuda">Lista de canciones para el mariachi, agrupadas por momento.</p>
+        </section>
+        <div id="mar-lista"></div>
       </div>
 
       <!-- Canciones: cada una se asigna al momento en que va a sonar -->
@@ -678,6 +686,6 @@
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/config.js?v=14"></script>
-  <script type="module" src="js/panel.js?v=67"></script>
+  <script type="module" src="js/panel.js?v=68"></script>
 </body>
 </html>

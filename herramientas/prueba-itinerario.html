@@ -27,9 +27,10 @@
     const toast = (m) => { const t = document.getElementById('toast'); t.textContent = m; t.hidden = false; setTimeout(() => { t.hidden = true; }, 2000); };
     await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js'); // carga la base falsa (mock-db.js)
     const ahora = Date.now();
+    window.__datos.salon = { migraciones: { itin2: true } };
     window.__datos.itinerario = {
-      a: { hora: '19:30', momento: 'Entrada de la novia con su papá', cancion: 'Canción de ejemplo - Artista', enlace: 'https://youtube.com', hecho: false, creado: 1 },
-      b: { hora: '18:30', momento: 'Llegada de invitados', hecho: true, creado: 2, notas: 'Música ambiental' },
+      a: { orden: 2, momento: 'Entrada de la novia con su papá', cancion: 'Canción de ejemplo - Artista', enlace: 'https://youtube.com', hecho: false, creado: 1 },
+      b: { orden: 1, momento: 'Llegada de invitados', hecho: true, creado: 2, notas: 'Música ambiental' },
     };
     const { iniciarItinerario } = await import('../js/itinerario.js');
     iniciarItinerario({ db: {}, esc, toast });

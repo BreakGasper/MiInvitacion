@@ -1,26 +1,37 @@
-/* Panel › Itinerario: programa de la boda, hora por hora, con la canción de cada momento.
-   /itinerario/{id}  { hora: "19:15" (24 h), momento, cancion?, enlace?, notas?, hecho, creado } */
+/* Panel › Itinerario: programa de la boda (momentos y canciones, sin horas) + submenú Canciones de mariachi.
+   /itinerario/{id}  { orden, momento, cancion?, enlace?, notas?, hecho, creado } */
 import {
   ref, onValue, set, update, remove, push,
 } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
-// Plantilla de ejemplo: la recepción arranca a las 6:30 PM (la misa y las entradas con los papás son aparte). Las canciones las llenas tú.
+// Itinerario de la recepción: solo momentos y canciones, en este orden (sin horas).
+// [momento, canción, notas]
 const PLANTILLA = [
-  ['18:30', 'Llegada de invitados', 'Música ambiental suave', 'Registro y que cada quien encuentre su mesa'],
-  ['19:15', 'Entrada de los novios', '', ''],
-  ['19:20', 'Palabras de bienvenida', '', ''],
-  ['19:25', 'Brindis', '', ''],
-  ['19:35', 'Cena y banquete', 'Música ambiental', 'Los novios saludan mesa por mesa'],
-  ['20:25', 'Vals de los novios', '', ''],
-  ['20:35', 'Vals de la novia con su papá', '', ''],
-  ['20:40', 'Vals del novio con su mamá', '', ''],
-  ['20:45', 'Vals de los papás', '', ''],
-  ['20:55', 'Pastel', '', ''],
-  ['21:05', 'Ramo y liga', '', 'Opcional'],
-  ['21:15', 'Baile abierto', '', ''],
-  ['22:10', 'Hora loca', '', 'Opcional'],
-  ['23:10', 'Despedida', '', ''],
+  ['Entrada', 'A dónde vamos – Morat', ''],
+  ['Vals de novios', 'La promesa – Melendi', ''],
+  ['Canción para papás de la novia (con sus papás)', '¿Cómo pagarte? – Carlos Rivera', ''],
+  ['Canción de novio con su mamá', 'Eres tú, mamá – Carlos Rivera', ''],
+  ['Baile del dinero', '', 'Comenzamos con padrinos de velación, arras y anillos'],
+  ['Víbora de mujeres', 'Agua de té', ''],
+  ['Lanzamiento del ramo', 'Bandido – Ana Bárbara', ''],
+  ['Canción de retiro de liga', 'Feeling Good / La monja', ''],
+  ['Víbora de hombres', 'Agua de té', ''],
+  ['Canción para lanzar la liga', 'Tomorrowland', ''],
+  ['Brindis', '', 'Avisaremos a Mirna que mi amiga dirá unas palabras'],
 ];
+
+// Canciones de mariachi, agrupadas por momento
+const MARIACHI = [
+  ['Entrada', ['El Son de la Negra – Mariachi Vargas', 'Guadalajara – Pepe Guízar / Vargas']],
+  ['Novios', ['Si Nos Dejan – José Alfredo / Luis Miguel', 'Hermoso Cariño – Vicente Fernández', 'Contigo Aprendí – Alejandro Fernández', 'Sabes Una Cosa – Luis Miguel', 'Motivos – Vicente Fernández', 'Bésame Mucho – Consuelo Velázquez']],
+  ['Primer baile', ['Sabor a Mí – Álvaro Carrillo', 'La Bikina – Luis Miguel', 'Cien Años – Pedro Infante']],
+  ['Brindis', ['Qué Bonito Amor – Vicente Fernández', 'La Mitad Que Me Faltaba – Alejandro Fernández', 'Te Amaré Toda La Vida – Javier Solís', 'Gema – Javier Solís']],
+  ['Padres', ['Amanecí En Tus Brazos – José Alfredo Jiménez', 'Me Gustas Mucho – Rocío Dúrcal', 'El Milagro De Tus Ojos – Mariachi Vargas']],
+  ['Fiesta', ['Cielito Lindo – Tradicional', 'México Lindo y Querido – Jorge Negrete', 'El Rey – José Alfredo / Vicente', 'Volver, Volver – Vicente Fernández', 'La Malagueña – Miguel Aceves Mejía', 'Serenata Huasteca – José Alfredo Jiménez']],
+  ['Bailable', ['El Mariachi Loco – Mariachi Vargas', 'Jarabe Tapatío – Mariachi Vargas', 'Allá En El Rancho Grande – Pedro Infante', 'Un Millón de Primaveras – Vicente Fernández']],
+  ['Cierre', ['Acá Entre Nos – Vicente Fernández', 'Estos Celos – Vicente Fernández']],
+];
+const iconoMariachi = { Entrada: 'fa-people-arrows', Novios: 'fa-heart', 'Primer baile': 'fa-music', Brindis: 'fa-champagne-glasses', Padres: 'fa-users', Fiesta: 'fa-masks-theater', Bailable: 'fa-music', Cierre: 'fa-moon' };
 
 export function iniciarItinerario({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
@@ -33,10 +44,7 @@ export function iniciarItinerario({ db, esc, toast }) {
   dlg.innerHTML = `
     <form id="form-itin">
       <h2>Editar momento</h2>
-      <div class="dos">
-        <label>Hora <input type="time" name="hora" required></label>
-        <label>Momento <input name="momento" maxlength="80" required autocomplete="off"></label>
-      </div>
+      <label>Momento <input name="momento" maxlength="80" required autocomplete="off"></label>
       <label>Canción (título y artista) <input name="cancion" maxlength="120" autocomplete="off"></label>
       <label>Enlace de la canción (YouTube / Spotify) <input type="url" name="enlace" maxlength="300" placeholder="https://…" autocomplete="off"></label>
       <label>Notas (quién lo hace, qué se necesita) <input name="notas" maxlength="160" autocomplete="off"></label>
@@ -53,7 +61,6 @@ export function iniciarItinerario({ db, esc, toast }) {
     const x = st.items[id];
     if (!x) return;
     editandoId = id;
-    form.hora.value = x.hora || '';
     form.momento.value = x.momento || '';
     form.cancion.value = x.cancion || '';
     form.enlace.value = x.enlace || '';
@@ -70,13 +77,13 @@ export function iniciarItinerario({ db, esc, toast }) {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const momento = form.momento.value.trim();
-    if (!momento || !form.hora.value || !editandoId) return;
+    if (!momento || !editandoId) return;
     const v = (k, n) => form[k].value.trim().slice(0, n) || null; // vacío = se borra el campo
     const enlace = v('enlace', 300);
     const id = editandoId;
     dlg.close();
     guardar(() => update(ref(db, `itinerario/${id}`), {
-      hora: form.hora.value, momento: momento.slice(0, 80), cancion: v('cancion', 120), enlace: urlOk(enlace) ? enlace : null, notas: v('notas', 160),
+      momento: momento.slice(0, 80), cancion: v('cancion', 120), enlace: urlOk(enlace) ? enlace : null, notas: v('notas', 160),
     }), 'Guardado');
   });
 
@@ -90,18 +97,7 @@ export function iniciarItinerario({ db, esc, toast }) {
     pintar();
   });
 
-  const orden = () => Object.entries(st.items).sort(([, a], [, b]) => (a.hora || '').localeCompare(b.hora || '') || (a.creado || 0) - (b.creado || 0));
-  const hora12 = (h) => {
-    const m = /^(\d{1,2}):(\d{2})$/.exec(h || '');
-    if (!m) return '';
-    const n = +m[1];
-    return `${n % 12 || 12}:${m[2]} ${n < 12 ? 'AM' : 'PM'}`;
-  };
-  const sumar = (h, min) => {
-    const [a, b] = h.split(':').map(Number);
-    const t = (((a * 60 + b + min) % 1440) + 1440) % 1440;
-    return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
-  };
+  const orden = () => Object.entries(st.items).sort(([, a], [, b]) => (a.orden ?? 1e9) - (b.orden ?? 1e9) || (a.creado || 0) - (b.creado || 0));
   // Ícono de cada momento según lo que dice (Font Awesome)
   const ICONOS = [
     [/llegada|bienvenida a|registro/, 'fa-door-open'], [/palabras|bienvenida|discurso|mensaje/, 'fa-microphone'],
@@ -123,7 +119,6 @@ export function iniciarItinerario({ db, esc, toast }) {
         <label class="it-check" title="Marcar como hecho">
           <input type="checkbox" data-a="marcar" data-i="${esc(id)}" ${x.hecho ? 'checked' : ''} aria-label="Marcar como hecho">
         </label>
-        <div class="it-hora">${esc(hora12(x.hora))}</div>
         <div class="it-cuerpo">
           <div class="it-momento">${esc(x.momento)}</div>
           ${x.cancion ? `<div class="it-cancion"><i class="fa-solid fa-music"></i> ${urlOk(x.enlace) ? `<a href="${esc(x.enlace)}" target="_blank" rel="noopener">${esc(x.cancion)}</a>` : esc(x.cancion)}</div>` : ''}
@@ -138,7 +133,6 @@ export function iniciarItinerario({ db, esc, toast }) {
   function filaLinea(id, x, sig) {
     return `
       <li class="tl-item ${x.hecho ? 'hecho' : ''} ${sig ? 'sigue' : ''}" data-id="${esc(id)}">
-        <div class="tl-hora">${esc(hora12(x.hora))}</div>
         <div class="tl-punto"><i class="fa-solid ${icono(x.momento)}"></i></div>
         <button type="button" class="tl-tarjeta" data-a="abrir" data-i="${esc(id)}" title="Editar">
           <span class="tl-momento">${esc(x.momento)}</span>
@@ -156,14 +150,14 @@ export function iniciarItinerario({ db, esc, toast }) {
     const sig = todos.find(([, x]) => !x.hecho);
     $('#it-resumen').innerHTML = `
       <div class="dato"><div class="dato-n">${todos.length}</div><div class="dato-t">Momentos</div></div>
-      <div class="dato"><div class="dato-n">${todos.length ? esc(hora12(todos[0][1].hora)) : '—'}</div><div class="dato-t">Inicia</div></div>
       <div class="dato si"><div class="dato-n">${conCancion}/${todos.length}</div><div class="dato-t">Con canción</div></div>
       <div class="dato pend"><div class="dato-n">${hechos}/${todos.length}</div><div class="dato-t">Hechos</div></div>`;
-    $('#it-siguiente').innerHTML = sig ? `<i class="fa-solid fa-forward"></i> Sigue: <b>${esc(hora12(sig[1].hora))}</b> · ${esc(sig[1].momento)}` : '';
+    $('#it-siguiente').innerHTML = sig ? `<i class="fa-solid fa-forward"></i> Sigue: <b>${esc(sig[1].momento)}</b>` : '';
     $('#it-solo-pend').classList.toggle('activo', st.soloPend);
     document.querySelectorAll('[data-sub]').forEach((c) => c.classList.toggle('activo', c.dataset.sub === st.sub));
     $('#it-sub-prog').hidden = st.sub !== 'prog';
     $('#it-sub-can').hidden = st.sub !== 'can';
+    $('#it-sub-mar').hidden = st.sub !== 'mar';
     pintarCanciones(todos);
 
     document.querySelectorAll('[data-vista]').forEach((c) => c.classList.toggle('activo', c.dataset.vista === st.vista));
@@ -178,7 +172,7 @@ export function iniciarItinerario({ db, esc, toast }) {
   }
 
   /* ---------- submenú Canciones ---------- */
-  const etiquetaMomento = ([, x]) => `${hora12(x.hora)} · ${x.momento}`;
+  const etiquetaMomento = ([, x]) => x.momento;
   function opcionesMomento(sel) {
     return `<option value="">Sin asignar</option>${orden().map(([id, x]) => `<option value="${esc(id)}" ${sel === id ? 'selected' : ''}>${esc(etiquetaMomento([id, x]))}</option>`).join('')}`;
   }
@@ -208,6 +202,16 @@ export function iniciarItinerario({ db, esc, toast }) {
       </section>`).join('')
       : '<section class="caja"><p class="vacio">Todavía no hay canciones. Agrega la primera arriba y elige en qué momento suena.</p></section>';
   }
+
+  /* ---------- submenú Canciones de mariachi (lista fija, aparte del itinerario) ---------- */
+  (() => {
+    let n = 0;
+    $('#mar-lista').innerHTML = MARIACHI.map(([grupo, can]) => `
+      <section class="caja ca-grupo">
+        <h3 class="ca-grupo-t"><i class="fa-solid ${iconoMariachi[grupo] || 'fa-music'}"></i> ${esc(grupo.toUpperCase())} <span class="etq pend">${can.length}</span></h3>
+        <ol class="mar-items">${can.map((c) => { n += 1; return `<li value="${n}">${esc(c)}</li>`; }).join('')}</ol>
+      </section>`).join('');
+  })();
 
   // diálogo para editar una canción
   const dlgC = document.createElement('dialog');
@@ -293,8 +297,8 @@ export function iniciarItinerario({ db, esc, toast }) {
     e.preventDefault();
     const f = e.currentTarget;
     const momento = f.momento.value.trim();
-    if (!momento || !f.hora.value) return;
-    const dato = { hora: f.hora.value, momento: momento.slice(0, 80), hecho: false, creado: Date.now() };
+    if (!momento) return;
+    const dato = { orden: Math.max(0, ...Object.values(st.items).map((x) => x.orden ?? 0)) + 1, momento: momento.slice(0, 80), hecho: false, creado: Date.now() };
     const cancion = f.cancion.value.trim();
     if (cancion) dato.cancion = cancion.slice(0, 120);
     guardar(async () => {
@@ -305,29 +309,32 @@ export function iniciarItinerario({ db, esc, toast }) {
   });
 
   /* ---------- plantilla, mover horarios, ver solo pendientes, compartir ---------- */
-  $('#it-plantilla').addEventListener('click', () => {
-    const hay = Object.keys(st.items).length;
-    if (!confirm(hay ? `Ya tienes ${hay} momentos. ¿Agregar también la plantilla de ejemplo (${PLANTILLA.length} momentos)?` : `¿Cargar la plantilla de ejemplo (${PLANTILLA.length} momentos, desde las 6:30 PM)? Después cambias horas y canciones.`)) return;
+  const cargaLista = () => {
     const ahora = Date.now();
     const lote = {};
-    PLANTILLA.forEach(([hora, momento, cancion, notas], n) => {
-      const d = { hora, momento, hecho: false, creado: ahora + n };
+    PLANTILLA.forEach(([momento, cancion, notas], n) => {
+      const d = { orden: n + 1, momento, hecho: false, creado: ahora + n };
       if (cancion) d.cancion = cancion;
       if (notas) d.notas = notas;
       lote[push(ref(db, 'itinerario')).key] = d;
     });
-    guardar(() => update(ref(db, 'itinerario'), lote), 'Plantilla cargada');
+    return lote;
+  };
+  $('#it-plantilla').addEventListener('click', () => {
+    const hay = Object.keys(st.items).length;
+    if (!confirm(`¿Cargar el itinerario de la boda (${PLANTILLA.length} momentos con sus canciones)?${hay ? ` Reemplaza los ${hay} momentos actuales.` : ''}`)) return;
+    guardar(() => update(ref(db), { itinerario: cargaLista(), 'salon/migraciones/itin2': true }), 'Itinerario cargado');
   });
 
-  $('#it-mover').addEventListener('click', () => {
-    if (!Object.keys(st.items).length) { toast('Todavía no hay momentos'); return; }
-    const r = prompt('¿Cuántos minutos mover TODOS los horarios?\n(+15 los atrasa 15 minutos, -10 los adelanta 10)', '15');
-    const min = parseInt(r, 10);
-    if (!r || Number.isNaN(min) || min === 0) return;
-    const cambios = {};
-    Object.entries(st.items).forEach(([id, x]) => { if (x.hora) cambios[`${id}/hora`] = sumar(x.hora, min); });
-    guardar(() => update(ref(db, 'itinerario'), cambios), 'Horarios movidos');
-  });
+  // Una sola vez: deja el itinerario con la lista final (sin horas). Queda marcado en /salon/migraciones/itin2.
+  let migItin = null; let itinCargado = false; let migrando = false;
+  const migrar = async () => {
+    if (migrando || !itinCargado || migItin !== false) return;
+    migrando = true;
+    try { await update(ref(db), { itinerario: cargaLista(), 'salon/migraciones/itin2': true }); toast('Itinerario actualizado'); } catch (err) { migItin = null; toast(`Error: ${err.code || err.message}`); } finally { migrando = false; }
+  };
+  onValue(ref(db, 'salon/migraciones/itin2'), (snap) => { migItin = !!snap.val(); migrar(); });
+  onValue(ref(db, 'itinerario'), () => { itinCargado = true; migrar(); });
 
   /* ---------- vaciar todo ---------- */
   $('#it-vaciar').addEventListener('click', () => {
@@ -350,7 +357,7 @@ export function iniciarItinerario({ db, esc, toast }) {
   $('#it-solo-pend').addEventListener('click', () => { st.soloPend = !st.soloPend; pintar(); });
 
   const textoCompartir = () => {
-    const l = orden().map(([id, x]) => `${hora12(x.hora)} · ${x.momento}${x.cancion ? ` 🎵 ${x.cancion}${urlOk(x.enlace) ? ` (${x.enlace})` : ''}` : ''}${cancionesDe(id).map(([, c]) => ` 🎵 ${nombreCancion(c)}${urlOk(c.enlace) ? ` (${c.enlace})` : ''}`).join('')}${x.notas ? ` — ${x.notas}` : ''}`);
+    const l = orden().map(([id, x], n) => `${n + 1}. ${x.momento}${x.cancion ? ` 🎵 ${x.cancion}${urlOk(x.enlace) ? ` (${x.enlace})` : ''}` : ''}${cancionesDe(id).map(([, c]) => ` 🎵 ${nombreCancion(c)}${urlOk(c.enlace) ? ` (${c.enlace})` : ''}`).join('')}${x.notas ? ` — ${x.notas}` : ''}`);
     return `Itinerario de la boda\n\n${l.join('\n')}`;
   };
   $('#it-compartir').addEventListener('click', async () => {
