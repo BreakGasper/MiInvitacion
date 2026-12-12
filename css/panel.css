@@ -410,11 +410,12 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
 /* ============ ITINERARIO ============ */
 .it-sub { margin: 0 0 12px; }
 .it-sub .chip { display: flex; justify-content: center; gap: 6px; align-items: center; }
-.it-nuevo { display: grid; grid-template-columns: 130px 1fr 1fr auto; gap: 8px; margin-top: 12px; }
+.it-nuevo { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; margin-top: 12px; }
 .it-nuevo input, .it-form input { font-size: 16px; padding: 11px 12px; border: 1px solid var(--linea); border-radius: 10px; font-family: inherit; color: var(--texto); min-width: 0; width: 100%; box-sizing: border-box; }
 .it-nuevo .b { justify-content: center; min-width: 44px; }
 .it-sig { font-size: 13px; color: var(--suave); }
 .it-sub, .it-vistas { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.it-sub .chip:last-child { grid-column: 1 / -1; }
 .it-sub .chip, .it-vistas .chip { padding: 9px 12px; font-size: 14px; text-align: center; }
 .it-extra { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 10px; }
 .it-extra .chip { padding: 7px 12px; }
@@ -441,8 +442,8 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
 .b-peligro { color: #a33; }
 /* línea del tiempo */
 .tl { list-style: none; margin: 0; padding: 4px 0; position: relative; }
-.tl::before { content: ''; position: absolute; left: 86px; top: 8px; bottom: 8px; width: 3px; background: var(--linea); border-radius: 2px; }
-.tl-item { display: grid; grid-template-columns: 70px 34px 1fr; column-gap: 10px; align-items: start; padding: 8px 0; position: relative; }
+.tl::before { content: ''; position: absolute; left: 16px; top: 8px; bottom: 8px; width: 3px; background: var(--linea); border-radius: 2px; }
+.tl-item { display: grid; grid-template-columns: 34px 1fr; column-gap: 10px; align-items: start; padding: 8px 0; position: relative; }
 .tl-hora { text-align: right; font-weight: 600; font-size: 13px; color: var(--oro); padding-top: 8px; }
 .tl-punto { width: 34px; height: 34px; border-radius: 50%; background: #fff; border: 2px solid var(--oro); color: var(--oro); display: grid; place-items: center; font-size: 14px; position: relative; z-index: 1; }
 .tl-tarjeta { display: grid; gap: 3px; text-align: left; border: 1px solid var(--linea); background: #fff; border-radius: 12px; padding: 9px 12px; font: inherit; color: var(--texto); min-width: 0; cursor: pointer; }
@@ -489,8 +490,7 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
   #dlg-cancion .dlg-botones [data-d="quitar"] { grid-column: 1 / -1; }
 }
 @media (max-width: 560px) {
-  .it-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'hora boton' 'momento momento' 'cancion cancion'; }
-  .it-nuevo input[name="hora"] { grid-area: hora; }
+  .it-nuevo { grid-template-columns: 1fr 1fr; grid-template-areas: 'momento boton' 'cancion cancion'; }
   .it-nuevo input[name="momento"] { grid-area: momento; }
   .it-nuevo input[name="cancion"] { grid-area: cancion; }
   .it-nuevo .b { grid-area: boton; }
@@ -803,3 +803,7 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 
 .pase.sobre.ap { border-left-color: var(--azul); }
 .dato.azul .dato-n { color: var(--azul); }
+
+.mar-items { margin: 0; padding-left: 28px; }
+.mar-items li { padding: 7px 0; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
+.mar-items li:last-child { border-bottom: 0; }

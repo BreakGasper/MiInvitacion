@@ -12,7 +12,7 @@ import { iniciarSobres } from './sobres.js?v=6';
 import { iniciarCalculadora } from './calculadora.js?v=10';
 import { iniciarFotos } from './fotos.js?v=1';
 import { iniciarPendientes } from './pendientes.js?v=2';
-import { iniciarItinerario } from './itinerario.js?v=6';
+import { iniciarItinerario } from './itinerario.js?v=7';
 import { iniciarCuentas } from './cuentas.js?v=5';
 import { iniciarJalarParaActualizar } from './jalar.js?v=1';
 
