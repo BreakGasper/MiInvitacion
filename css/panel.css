@@ -456,8 +456,8 @@ dialog.ancho label input, dialog.ancho label select, dialog.ancho label textarea
 .tl-item.sigue .tl-punto { background: var(--oro); color: #fff; box-shadow: 0 0 0 5px rgba(201, 154, 46, .25); }
 .tl-item.sigue .tl-tarjeta { border-color: var(--oro); }
 @media (max-width: 560px) {
-  .tl::before { left: 74px; }
-  .tl-item { grid-template-columns: 58px 32px 1fr; column-gap: 8px; }
+  .tl::before { left: 15px; }
+  .tl-item { grid-template-columns: 32px 1fr; column-gap: 8px; }
   .tl-punto { width: 32px; height: 32px; }
 }
 /* canciones */
