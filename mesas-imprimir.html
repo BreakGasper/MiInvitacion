@@ -273,7 +273,7 @@
     }
 
     $('#numeros').value = params.get('n') || '1-25';
-    $('#modo').value = 'unica'; // por defecto: una sola cara con número y QR
+    $('#modo').value = 'ambas'; // por defecto: frente (número) y vuelta (QR)
     if (['unica', 'ambas', 'frente', 'vuelta'].includes(params.get('modo'))) $('#modo').value = params.get('modo');
     if (params.get('cx')) $('#cx').value = params.get('cx');
     if (params.get('cy')) $('#cy').value = params.get('cy');
