@@ -66,6 +66,17 @@
     .novios { margin-top: .16in; font: 400 9.5pt 'Libre Baskerville', serif; letter-spacing: .16em; }
     .fecha { margin-top: .07in; font: 400 7pt 'Libre Baskerville', serif; letter-spacing: .12em; }
 
+    /* una sola cara: número + QR en el frente */
+    .frente.conqr .contenido { padding-bottom: .5in; }
+    .frente.conqr .mesa-k { margin-top: .86in; font-size: 13pt; }
+    .frente.conqr .numero { font-size: 74pt; margin: .02in 0 0; }
+    .frente.conqr .numero.dos { font-size: 66pt; }
+    .frente.conqr .qr { margin-top: .12in; padding: .07in; }
+    .frente.conqr .qr img, .frente.conqr .qr canvas { width: 1.5in !important; height: 1.5in !important; }
+    .frente.conqr .v-paso { margin-top: .08in; font-size: 6.5pt; }
+    .frente.conqr .novios { margin-top: .08in; font-size: 8.5pt; }
+    .frente.conqr .fecha { margin-top: .04in; }
+
     /* vuelta */
     .vuelta .contenido { padding: 0 .35in; }
     .v-k { margin-top: 1.05in; font: 400 10pt 'Libre Baskerville', serif; letter-spacing: .3em; padding-left: .3em; }
@@ -98,6 +109,7 @@
     <h1>Tarjetas de mesa</h1>
     <label>Imprimir
       <select id="modo">
+        <option value="unica">Una cara: número + QR</option>
         <option value="ambas">Frente y vuelta (doble cara)</option>
         <option value="frente">Solo frentes</option>
         <option value="vuelta">Solo vueltas (QR)</option>
@@ -200,6 +212,17 @@
           <div class="fecha">19/12/2026</div>
         </div></div>`;
     }
+    function frenteQR(n) {
+      return `<div class="tarjeta frente conqr">${decoFrente(n)}
+        <div class="contenido">
+          <div class="mesa-k">MESA</div>${corazon}
+          <div class="numero ${String(n).length > 1 ? 'dos' : ''}">${n}</div>
+          <div class="qr" data-mesa="${n}"></div>
+          <div class="v-paso">Escanea y comparte tus fotos</div>
+          <div class="novios">CARLOS &amp; MONSE</div>
+          <div class="fecha">19/12/2026</div>
+        </div></div>`;
+    }
     function vuelta(n) {
       return `<div class="tarjeta vuelta">${decoVuelta(n)}
         <div class="contenido">
@@ -237,6 +260,7 @@
       const modo = $('#modo').value;
       const hojas = [];
       numeros.forEach((n) => {
+        if (modo === 'unica') { hojas.push(`<section class="hoja f">${frenteQR(n)}${registro(true)}<div class="reg-txt">Mesa ${n}</div></section>`); return; }
         if (modo !== 'vuelta') hojas.push(`<section class="hoja f">${frente(n)}${registro(true)}<div class="reg-txt">Mesa ${n} · frente</div></section>`);
         if (modo !== 'frente') hojas.push(`<section class="hoja v">${vuelta(n)}${registro(false)}<div class="reg-txt">Mesa ${n} · vuelta</div></section>`);
       });
@@ -249,7 +273,8 @@
     }
 
     $('#numeros').value = params.get('n') || '1-25';
-    if (['ambas', 'frente', 'vuelta'].includes(params.get('modo'))) $('#modo').value = params.get('modo');
+    $('#modo').value = 'unica'; // por defecto: una sola cara con número y QR
+    if (['unica', 'ambas', 'frente', 'vuelta'].includes(params.get('modo'))) $('#modo').value = params.get('modo');
     if (params.get('cx')) $('#cx').value = params.get('cx');
     if (params.get('cy')) $('#cy').value = params.get('cy');
     $('#cx').addEventListener('input', aplicarCorreccion);
