@@ -1,7 +1,7 @@
 /* Panel › Gastos › Sobres: marca qué proveedores ya tienen su sobre con el dinero apartado.
    Lee /gastos/proveedores y /gastos/pagos (solo lectura) y guarda las marcas en /gastos/sobres/{proveedorId}
    { apartado: true, fecha: 'YYYY-MM-DD' }. No modifica la pantalla de proveedores. */
-import { ref, onValue, set, remove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
+import { ref, onValue, set, update, remove } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js';
 
 export function iniciarSobres({ db, esc, toast }) {
   const $ = (s, r = document) => r.querySelector(s);
@@ -17,7 +17,9 @@ export function iniciarSobres({ db, esc, toast }) {
   const lista = () => Object.entries(st.proveedores)
     .filter(([, p]) => (Number(p.total) || 0) > 0)
     .sort(([, a], [, b]) => (a.orden ?? 0) - (b.orden ?? 0) || String(a.nombre).localeCompare(b.nombre));
-  const liquidado = (pid) => (Number(st.proveedores[pid]?.total) || 0) > 0 && (Number(st.proveedores[pid].total) || 0) - pagadoDe(pid) <= 0;
+  const saldoCero = (pid) => (Number(st.proveedores[pid]?.total) || 0) > 0 && (Number(st.proveedores[pid].total) || 0) - pagadoDe(pid) <= 0;
+  const marcadoPagado = (pid) => st.sobres[pid]?.pagado === true; // botón «Marcar como pagado»
+  const liquidado = (pid) => saldoCero(pid) || marcadoPagado(pid);
   const faltaDe = (pid) => Math.max(0, (Number(st.proveedores[pid]?.total) || 0) - pagadoDe(pid));
   const aparto = (pid) => !liquidado(pid) && st.sobres[pid]?.apartado === true;
   const montoApartado = (pid) => (st.sobres[pid]?.monto != null ? Number(st.sobres[pid].monto) : faltaDe(pid));
@@ -42,7 +44,7 @@ export function iniciarSobres({ db, esc, toast }) {
     const vis = todos.filter(([pid]) => st.filtro === 'todos' || (st.filtro === 'si' ? aparto(pid) : st.filtro === 'pag' ? liquidado(pid) : (!aparto(pid) && !liquidado(pid))));
     $('#sobres-conteo').textContent = `${vis.length} de ${todos.length} proveedores`;
     $('#sobres-lista').innerHTML = vis.length ? vis.map(([pid, p]) => {
-      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liq = liquidado(pid);
+      const t = Number(p.total) || 0, pagado = pagadoDe(pid), si = aparto(pid), liq = liquidado(pid), manual = !saldoCero(pid) && marcadoPagado(pid);
       return `
       <article class="pase gasto sobre ${liq ? 'si' : si ? 'ap' : 'no'}">
         <div>
@@ -60,16 +62,28 @@ export function iniciarSobres({ db, esc, toast }) {
           <span><i class="fa-solid ${si || liq ? 'fa-envelope-circle-check' : 'fa-envelope'}"></i>
             ${liq ? 'Ya pagado' : si ? `Sobre apartado${st.sobres[pid]?.fecha ? ` · ${esc(fechaTxt(st.sobres[pid].fecha))}` : ''}<br><b>Se apartó: ${dinero(montoApartado(pid))}</b>` : 'Sobre sin apartar'}</span>
         </label>
+        ${liq && !manual ? '' : `<button type="button" class="b ${manual ? 'b-sec' : 'b-pri'} sobre-pagar" data-pagar="${esc(pid)}" data-quitar="${manual ? '1' : ''}">
+          <i class="fa-solid ${manual ? 'fa-rotate-left' : 'fa-circle-check'}"></i> ${manual ? 'Quitar «pagado»' : 'Marcar como pagado'}</button>`}
       </article>`;
     }).join('') : '<p class="vacio">No hay proveedores con ese filtro.</p>';
   }
 
+  $('#sobres-lista').addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-pagar]'); if (!b) return;
+    const pid = b.dataset.pagar, quitar = !!b.dataset.quitar;
+    const nombre = st.proveedores[pid]?.nombre || 'este proveedor';
+    if (!confirm(quitar ? `¿Quitar la marca de pagado a "${nombre}"?` : `¿Marcar "${nombre}" como pagado?`)) return;
+    try {
+      await update(ref(db, `gastos/sobres/${pid}`), quitar ? { pagado: null, fechaPagado: null } : { pagado: true, fechaPagado: hoy() });
+      toast(quitar ? 'Marca quitada' : 'Marcado como pagado');
+    } catch (err) { toast(`Error: ${err.code || err.message}`); }
+  });
   $('#sobres-lista').addEventListener('change', async (e) => {
     const c = e.target.closest('[data-sobre]'); if (!c) return;
     const pid = c.dataset.sobre;
     try {
-      if (c.checked) await set(ref(db, `gastos/sobres/${pid}`), { apartado: true, fecha: hoy(), monto: faltaDe(pid) });
-      else await remove(ref(db, `gastos/sobres/${pid}`));
+      if (c.checked) await update(ref(db, `gastos/sobres/${pid}`), { apartado: true, fecha: hoy(), monto: faltaDe(pid) });
+      else await update(ref(db, `gastos/sobres/${pid}`), { apartado: null, fecha: null, monto: null });
     } catch (err) { toast(`Error: ${err.code || err.message}`); c.checked = !c.checked; }
   });
   $('#sobres-filtros').addEventListener('click', (e) => {
