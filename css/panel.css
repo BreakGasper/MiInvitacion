@@ -807,3 +807,5 @@ table.cz-lista tr.cz-det td { white-space: normal; background: #fafafa; }
 .mar-items { margin: 0; padding-left: 28px; }
 .mar-items li { padding: 7px 0; border-bottom: 1px solid var(--linea); overflow-wrap: anywhere; }
 .mar-items li:last-child { border-bottom: 0; }
+
+.sobre-pagar { width: 100%; justify-content: center; margin-top: 8px; min-height: 46px; }
